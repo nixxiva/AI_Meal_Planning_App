@@ -21,7 +21,43 @@ class Api::V1::RecipesController < ApplicationController
 
   # GET /api/v1/recipes/:id
   def show
-    render json: { data: { recipe: detailed_recipe_json(@recipe) } }
+    photo = RecipePhotoSerializer.new(@recipe, viewer: @current_user).as_json
+    render json: { data: { recipe: detailed_recipe_json(@recipe).merge(photo: photo) } }
+  end
+
+  # GET /api/v1/recipes/:id/photo
+  def photo
+    response.headers["Cache-Control"] = "private, no-store"
+    recipe = @current_user.recipes.includes(RecipePhotoSerializer::RECIPE_ASSOCIATIONS).find(params[:id])
+    image = RecipePhotoSerializer.new(recipe, viewer: @current_user).ready_image
+    return head :not_found unless image
+
+    bytes = image.open { |file| file.read }
+    send_data bytes, type: image.content_type, filename: image.filename.to_s, disposition: "inline"
+  rescue ActiveStorage::FileNotFoundError, ActiveStorage::IntegrityError
+    head :not_found
+  end
+
+  def swap_suggestion
+    response.headers["Cache-Control"] = "private, no-store"
+    recipe = @current_user.recipes.find(params[:recipe_id])
+    ingredient = recipe.recipe_ingredients.includes(:ingredient).find(params[:recipe_ingredient_id])
+    suggestion = RecipeSuggestionService.new.suggest_substitute(
+      ingredient.ingredient.ingredient_name,
+      allergies: @current_user.allergies.pluck(:allergy_name),
+      disliked_ingredients: @current_user.disliked_ingredients.pluck(:ingredient_name),
+      dietary_preferences: @current_user.dietary_preferences.pluck(:pref_name)
+    )
+
+    if suggestion
+      render json: { status: "suggested", suggestion: suggestion }
+    else
+      render json: { status: "no_suggestion" }
+    end
+  rescue RecipeSuggestionService::TimedOut
+    render json: { status: "timeout", message: "Looking for a swap took too long. Try again." }, status: 504
+  rescue RecipeSuggestionService::ProviderFailure
+    render json: { status: "error", message: "Could not look for a swap. Try again." }, status: :bad_gateway
   end
 
   # POST /api/v1/recipes

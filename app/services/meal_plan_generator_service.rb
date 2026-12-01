@@ -73,6 +73,7 @@ class MealPlanGeneratorService
       Example of one entry in the array:
       {"meal_type":"breakfast","recipe":{"title":"Oat bowl","instructions":"Cook oats in water.","ingredients":[{"name":"oats","quantity":40,"unit":"g"},{"name":"water","quantity":200,"unit":"g"}]}}
 
+      Do not return an empty array. Produce all three complete recipes even if the pantry is empty.
       Respond with only the JSON array. Do not include markdown, code blocks, or extra text.
     PROMPT
 
@@ -112,7 +113,9 @@ class MealPlanGeneratorService
             line.nutrition_measure = attributes[:nutrition_measure]
           end
         end
-        MealPlanRecipe.create!(meal_plan: meal_plan, recipe: recipe, meal_type: meal["meal_type"].downcase)
+        meal_type = meal["meal_type"].downcase
+        MealPlanRecipe.create!(meal_plan: meal_plan, recipe: recipe, meal_type: meal_type)
+        RecipePhoto.create!(recipe: recipe) if meal_type == "breakfast" && RecipePhoto.enabled_for?(@user.id)
       end
       meal_plan
     end

@@ -47,10 +47,13 @@ Rails.application.routes.draw do
       # Non-nested
       resources :recipes, only: [ :index, :show, :update, :create, :destroy ] do
         member do
+          get :photo
           post :rate
           post :adjust
         end
       end
+      post "recipes/:recipe_id/ingredients/:recipe_ingredient_id/swap_suggestion",
+        to: "recipes#swap_suggestion", constraints: { recipe_id: /[1-9][0-9]*/, recipe_ingredient_id: /[1-9][0-9]*/ }
 
       resources :health_goals, only: [ :index ]
     end

@@ -1,0 +1,16 @@
+default: &default
+  recover_recipe_photos:
+    class: RecoverRecipePhotosJob
+    schedule: every minute
+  clear_finished_jobs:
+    command: "SolidQueue::Job.clear_finished_in_batches"
+    schedule: every day at 2am
+
+development:
+  <<: *default
+
+test:
+  <<: *default
+
+production:
+  <<: *default

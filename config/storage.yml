@@ -32,3 +32,17 @@ local:
 #   service: Mirror
 #   primary: local
 #   mirrors: [ amazon, google, microsoft ]
+
+<% if ENV["MEAL_PHOTO_BUCKET"].present? %>
+meal_photo_bucket:
+  service: S3
+  bucket: <%= ENV.fetch("MEAL_PHOTO_BUCKET").inspect %>
+  region: <%= ENV.fetch("AWS_REGION", "us-east-1").inspect %>
+<% if ENV["MEAL_PHOTO_S3_ENDPOINT"].present? %>
+  endpoint: <%= ENV.fetch("MEAL_PHOTO_S3_ENDPOINT").inspect %>
+  force_path_style: true
+<% end %>
+  http_open_timeout: 5
+  http_read_timeout: 15
+  retry_limit: 1
+<% end %>
