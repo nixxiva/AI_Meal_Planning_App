@@ -15,7 +15,7 @@ class OpenaiService
           type: "object",
           properties: {
             title: { type: "string" },
-            instructions: { type: "string" },
+            steps: { type: "array", minItems: 1, items: { type: "string" } },
             ingredients: {
               type: "array",
               items: {
@@ -29,7 +29,7 @@ class OpenaiService
               }
             }
           },
-          required: %w[title instructions ingredients]
+          required: %w[title steps ingredients]
         }
       },
       required: %w[meal_type recipe]

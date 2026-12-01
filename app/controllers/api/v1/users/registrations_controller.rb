@@ -9,8 +9,6 @@ module Api
 
       def respond_with(resource, _opts = {})
         if resource.persisted?
-          resource.send_confirmation_instructions
-
           render json: {
             status: { code: 200, message: "Signed up successfully. Please confirm your email.",
                       token: @token,

@@ -1,14 +1,10 @@
 class Api::V1::MealPlansController < ApplicationController
   PLAN_ASSOCIATIONS = { meal_plan_recipes: { recipe: RecipePhotoSerializer::RECIPE_ASSOCIATIONS } }.freeze
 
-  PLAN_JSON = {
+  MEAL_JSON = {
     include: {
-      meal_plan_recipes: {
-        include: {
-          recipe: {
-            include: { recipe_ingredients: { except: :nutrition_measure, include: :ingredient } }
-          }
-        }
+      recipe: {
+        include: { recipe_ingredients: { except: :nutrition_measure, include: :ingredient } }
       }
     }
   }.freeze
@@ -72,27 +68,31 @@ class Api::V1::MealPlansController < ApplicationController
   end
 
   def plan_json(meal_plan)
-    meals = meal_plan.meal_plan_recipes.index_by(&:id)
-    meal_plan.as_json(PLAN_JSON).tap do |json|
-      json.fetch("meal_plan_recipes").each do |meal|
-        recipe = meals.fetch(meal.fetch("id")).recipe
-        meal.fetch("recipe")["photo"] = RecipePhotoSerializer.new(recipe, viewer: @user).as_json
+    meals = meal_plan.meal_plan_recipes.map do |meal|
+      recipe = meal.recipe
+      if recipe.user_id == @user.id
+        meal.as_json(MEAL_JSON).tap do |json|
+          json.fetch("recipe")["photo"] = RecipePhotoSerializer.new(recipe, viewer: @user).as_json
+        end
+      else
+        { "id" => meal.id, "meal_type" => meal.meal_type, "recipe" => nil, "recipe_unavailable" => true }
       end
     end
+    meal_plan.as_json.merge("meal_plan_recipes" => meals)
   end
 
   def plan_with_pantry_json(meal_plan, generated: false)
     pantry_items = @user.pantry_items.pluck(:name, :quantity, :unit)
     pantry_names = pantry_items.map { |name, *| name.to_s.strip.downcase }.to_set if generated
     json = plan_json(meal_plan)
-    meals = json.fetch("meal_plan_recipes")
+    meals = json.fetch("meal_plan_recipes").select { |meal| meal["recipe"] }
     MealPlanPantryEstimate.new(pantry_items: pantry_items).annotate!(meals)
 
     meals.each do |meal|
       recipe = meal.fetch("recipe")
       recipe.fetch("recipe_ingredients").each do |row|
         preview = row["pantry_preview"]
-        if preview&.fetch("status") == "short" && recipe.fetch("user_id") == @user.id
+        if preview&.fetch("status") == "short"
           preview["can_request_swap"] = true
         end
         next unless generated

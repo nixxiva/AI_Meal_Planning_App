@@ -89,6 +89,56 @@ class AccountEndpointsTest < ActionDispatch::IntegrationTest
     assert_nil @user.reload.health_goal
   end
 
+  test "profile PATCH finishes onboarding with profile changes and preserves the first completion time" do
+    goal = HealthGoal.create!(goal_name: "Build muscle")
+    finished_at = Time.utc(2026, 12, 1, 10)
+
+    travel_to finished_at do
+      patch profile_path, params: { user: { onboarding_finished: true, health_goal_id: goal.id } },
+        headers: auth_headers(@user), as: :json
+      assert_response :ok
+      assert_equal finished_at.as_json, response.parsed_body.fetch("onboarding_finished_at")
+      assert_equal goal.id, @user.reload.health_goal_id
+      assert_equal finished_at, @user.onboarding_finished_at
+    end
+
+    travel_to finished_at + 1.day do
+      [ { onboarding_finished: true }, { onboarding_finished: false }, { first_name: "Updated" } ].each do |attributes|
+        patch profile_path, params: { user: attributes }, headers: auth_headers(@user), as: :json
+        assert_response :ok
+        assert_equal finished_at.as_json, response.parsed_body.fetch("onboarding_finished_at")
+      end
+
+      account_paths.each do |path|
+        get path, headers: auth_headers(@user), as: :json
+        assert_response :ok
+        assert_equal finished_at.as_json, response.parsed_body.fetch("onboarding_finished_at")
+      end
+    end
+  end
+
+  test "onboarding is unfinished after invalid or unauthorized profile changes" do
+    patch profile_path, params: { user: { first_name: "", onboarding_finished: true } },
+      headers: auth_headers(@user), as: :json
+    assert_response :unprocessable_entity
+
+    patch profile_path, params: { user: { onboarding_finished: true } },
+      headers: auth_headers(@other), as: :json
+    assert_response :forbidden
+
+    get profile_path, headers: auth_headers(@user), as: :json
+    assert_response :ok
+    assert_nil response.parsed_body.fetch("onboarding_finished_at")
+    assert_equal "account-owner", @user.reload.first_name
+    assert_nil @user.onboarding_finished_at
+
+    @user.update_columns(confirmed_at: nil)
+    patch profile_path, params: { user: { onboarding_finished: true } },
+      headers: auth_headers(@user), as: :json
+    assert_response :unauthorized
+    assert_nil @user.reload.onboarding_finished_at
+  end
+
   private
 
   def create_user(name)
@@ -126,6 +176,7 @@ class AccountEndpointsTest < ActionDispatch::IntegrationTest
     expected["disliked_ingredients"] = @user.disliked_ingredients.order(:id).map { |record| record.attributes.slice("id", "ingredient_name") }
     expected["dietary_preferences"] = @user.dietary_preferences.order(:id).map { |record| record.attributes.slice("id", "pref_name") }
     expected["health_goal"] = @user.health_goal&.attributes&.slice("id", "goal_name")
+    expected["onboarding_finished_at"] = @user.onboarding_finished_at&.as_json
     assert_equal expected, response.parsed_body
   end
 end

@@ -73,19 +73,19 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     assert_includes response.headers.fetch("Cache-Control"), "no-store"
   end
 
-  test "an authenticated user cannot see a linked recipe's photo or download its bytes" do
+  test "a foreign linked recipe slot hides its recipe and photo while preserving the link" do
     publish_photo
     linked_plan = plan_with(@other_user, @recipe)
 
     get "/api/v1/users/#{@other_user.id}/meal_plans/#{linked_plan.id}", headers: auth_headers(@other_user)
     assert_response :ok
-    recipe = response.parsed_body.fetch("data").fetch("meal_plan_recipes").sole.fetch("recipe")
-    assert_equal @recipe.id, recipe.fetch("id")
-    assert_equal({ "status" => "unavailable" }, recipe.fetch("photo"))
+    link = linked_plan.meal_plan_recipes.sole
+    slot = response.parsed_body.fetch("data").fetch("meal_plan_recipes").sole
+    assert_equal({ "id" => link.id, "meal_type" => link.meal_type, "recipe" => nil, "recipe_unavailable" => true }, slot)
+    assert_equal @recipe.id, link.reload.recipe_id
 
     get @recipe_path, headers: auth_headers(@other_user)
-    assert_response :ok
-    assert_equal({ "status" => "unavailable" }, response.parsed_body.dig("data", "recipe", "photo"))
+    assert_response :not_found
 
     get @photo_path, headers: auth_headers(@other_user)
     assert_response :not_found

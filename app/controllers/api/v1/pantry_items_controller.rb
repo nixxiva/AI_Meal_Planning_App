@@ -44,13 +44,14 @@ class Api::V1::PantryItemsController < ApplicationController
     end
 
     update_attributes = @pantry_item_attributes.compact
+    update_attributes[:quantity] = nil if @clear_quantity
 
     # Check if the ingredient name is being updated.
     if update_attributes[:name].present? && update_attributes[:name] != @pantry_item.name
       new_ingredient = NutritionService.new.find_or_create_ingredient(
         update_attributes[:name],
         # Use existing quantity and unit if not provided in the update.
-        update_attributes[:quantity] || @pantry_item.quantity,
+        update_attributes.fetch(:quantity, @pantry_item.quantity),
         update_attributes[:unit] || @pantry_item.unit
       )
 
@@ -89,6 +90,14 @@ class Api::V1::PantryItemsController < ApplicationController
   def set_pantry_item_attributes
     submitted = params.require(:pantry_item)
     raw_quantity = submitted[:quantity]
+    if action_name == "update" && submitted.key?(:clear_quantity)
+      @clear_quantity = submitted[:clear_quantity]
+      unless [ true, false ].include?(@clear_quantity) && (!@clear_quantity || raw_quantity.nil?)
+        return render json: { error: "clear_quantity must be a boolean and cannot be true with a non-null quantity." },
+          status: :unprocessable_entity
+      end
+    end
+
     unless raw_quantity.nil?
       quantity = parse_quantity(quantity_input(raw_quantity))
       if quantity.nil?
@@ -96,7 +105,7 @@ class Api::V1::PantryItemsController < ApplicationController
       end
     end
 
-    @pantry_item_attributes = submitted.permit(:name, :quantity, :unit)
+    @pantry_item_attributes = submitted.except(:clear_quantity).permit(:name, :quantity, :unit)
     @pantry_item_attributes[:quantity] = quantity unless raw_quantity.nil?
   end
 

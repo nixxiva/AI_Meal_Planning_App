@@ -31,6 +31,10 @@ class OpenaiServiceCloudflareTest < ActiveSupport::TestCase
         assert_equal "json_schema", payload.dig("response_format", "type")
         assert_equal 3, payload.dig("response_format", "json_schema", "minItems")
         assert_equal 3, payload.dig("response_format", "json_schema", "maxItems")
+        recipe_schema = payload.dig("response_format", "json_schema", "items", "properties", "recipe")
+        assert_includes recipe_schema.fetch("required"), "steps"
+        assert_equal({ "type" => "array", "minItems" => 1, "items" => { "type" => "string" } }, recipe_schema.dig("properties", "steps"))
+        assert_not recipe_schema.fetch("properties").key?("instructions")
         assert_equal "Make breakfast, lunch and dinner.", payload.fetch("messages").last.fetch("content")
         provider_reply([ { meal_type: "breakfast" } ].to_json)
       end
@@ -59,7 +63,8 @@ class OpenaiServiceCloudflareTest < ActiveSupport::TestCase
 
   test "a Cloudflare error surfaces a safe message without a fallback request" do
     requests = Faraday::Adapter::Test::Stubs.new do |stub|
-      stub.post(CHAT_PATH) do
+      stub.post(CHAT_PATH) do |request|
+        assert_not JSON.parse(request.body).key?("response_format")
         [ 403, { "Content-Type" => "application/json" }, { errors: [ { message: "Unexpected #{TOKEN}" } ] }.to_json ]
       end
     end

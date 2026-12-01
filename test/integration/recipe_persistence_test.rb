@@ -49,7 +49,7 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
 
   test "invalid and incomplete AI plans fail without saving records" do
     incomplete = valid_plan
-    incomplete.first["recipe"].delete("instructions")
+    incomplete.first["recipe"].delete("steps")
     invalid_ingredient = valid_plan
     invalid_ingredient.first["recipe"]["ingredients"].first.delete("quantity")
     duplicate_meals = valid_plan
@@ -65,7 +65,30 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "AI breakfast lunch and dinner save with a prompt for one portion per recipe" do
+  test "invalid dinner steps stop the whole plan before nutrition enrichment or writes" do
+    output = valid_plan
+    output.each { |meal| meal.fetch("recipe")["instructions"] = "Unnumbered provider prose." }
+    provider = Object.new
+    provider.define_singleton_method(:generate_meal_plan) { |_, **| output.to_json }
+
+    invalid_steps = [ nil, [], "Cook the rice.", [ " " ], [ "Rinse the rice.", 2 ],
+      [ "Stir.\nCover." ], [ "Stir.\u2028Cover." ], [ "Stir.\0Cover." ],
+      [ "1. Stir." ], [ "1) Stir." ], [ "Step 1: Stir." ] ]
+    OpenaiService.stub(:new, provider) do
+      NutritionService.stub(:new, ->(*) { flunk "Invalid steps reached nutrition enrichment" }) do
+        invalid_steps.each do |steps|
+          output.last.fetch("recipe")["steps"] = steps
+          assert_no_difference [ "MealPlan.count", "MealPlanRecipe.count", "Recipe.count", "RecipeIngredient.count",
+            "Ingredient.count", "RecipePhoto.count" ] do
+            post generation_path, headers: auth_headers, as: :json
+            assert_response :unprocessable_entity
+          end
+        end
+      end
+    end
+  end
+
+  test "AI breakfast lunch and dinner save numbered steps in order for one portion per recipe" do
     prompts = []
     with_providers(valid_plan.to_json, capture: ->(prompt) { prompts << prompt }) do
       assert_difference "MealPlan.count", 1 do
@@ -77,7 +100,15 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
     assert_equal %w[breakfast dinner lunch], plan.meal_plan_recipes.map(&:meal_type).sort
     assert_equal 3, plan.recipes.count
     assert plan.recipes.all? { |recipe| recipe.recipe_ingredients.count == 1 }
+    expected_instructions = "1. Rinse the rice.\n2. Simmer until tender."
+    assert_equal [ expected_instructions ] * 3, plan.recipes.pluck(:instructions)
+    assert_equal [ expected_instructions ] * 3, response.parsed_body.fetch("meal_plan_recipes").map { |meal| meal.dig("recipe", "instructions") }
     assert_includes prompts.sole, "Each recipe should make one suggested portion."
+    assert_includes prompts.sole, '"steps"'
+
+    get "/api/v1/users/#{@user.id}/meal_plans/#{plan.id}", headers: auth_headers
+    assert_response :success
+    assert_equal [ expected_instructions ] * 3, response.parsed_body.dig("data", "meal_plan_recipes").map { |meal| meal.dig("recipe", "instructions") }
   end
 
   test "generation with a saved recipe title leaves the original recipe and diary alone" do
@@ -93,7 +124,7 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
     output = valid_plan
     output.first.fetch("recipe").merge!(
       "title" => @recipe.title,
-      "instructions" => "New instructions",
+      "steps" => [ "New instructions" ],
       "ingredients" => [
         { "name" => "rice", "quantity" => 150, "unit" => "g" },
         { "name" => "rice", "quantity" => 150, "unit" => "g" },
@@ -110,8 +141,9 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
     get "/api/v1/recipes/#{breakfast.id}", headers: auth_headers
     assert_response :success
     assert_equal 200, response.parsed_body.dig("data", "recipe", "total_calories")
+    assert_equal "1. New instructions", response.parsed_body.dig("data", "recipe", "instructions")
     assert_not_equal @recipe.id, breakfast.id
-    assert_equal "New instructions", breakfast.instructions
+    assert_equal "1. New instructions", breakfast.instructions
     assert_equal [ [ "150", "g" ], [ "50", "g" ] ], breakfast.recipe_ingredients.pluck(:quantity, :unit).sort
 
     assert_equal @recipe.id, old_entry.reload.recipe_id
@@ -120,6 +152,7 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
     assert_equal [ [ original_link.id, "100", "g" ] ], @recipe.recipe_ingredients.pluck(:id, :quantity, :unit)
     get "/api/v1/recipes/#{@recipe.id}", headers: auth_headers
     assert_response :success
+    assert_equal "Original instructions", response.parsed_body.dig("data", "recipe", "instructions")
     assert_equal 100, response.parsed_body.dig("data", "recipe", "total_calories")
     get "#{diary_path}/today_totals", headers: auth_headers
     assert_response :success
@@ -281,7 +314,8 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
 
   def valid_plan
     %w[breakfast lunch dinner].map do |meal|
-      { "meal_type" => meal, "recipe" => { "title" => meal, "instructions" => "Cook", "ingredients" => [ { "name" => "rice", "quantity" => 30, "unit" => "g" } ] } }
+      { "meal_type" => meal, "recipe" => { "title" => meal, "steps" => [ " Rinse the rice. ", "Simmer until tender." ],
+        "ingredients" => [ { "name" => "rice", "quantity" => 30, "unit" => "g" } ] } }
     end
   end
 

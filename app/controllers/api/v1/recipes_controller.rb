@@ -133,7 +133,8 @@ class Api::V1::RecipesController < ApplicationController
   private
 
   def set_recipe
-    @recipe = Recipe.find_by(id: params[:id])
+    recipes = action_name == "show" ? @current_user.recipes : Recipe
+    @recipe = recipes.find_by(id: params[:id])
     render json: { status: "error", message: "Recipe not found" }, status: :not_found unless @recipe
   end
 

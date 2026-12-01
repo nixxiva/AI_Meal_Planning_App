@@ -5,6 +5,7 @@ class MealPlanGeneratorService
     teaspoon teaspoons tsp tablespoon tablespoons tbsp
     piece pieces item items count egg eggs can cans
   ].freeze
+  NUMBERED_STEP_PREFIX = /\A[[:blank:]]*(?:step[[:blank:]]+[0-9]+\b|[0-9]+[.):](?![0-9]))/i
 
   def initialize(user)
     @user = user
@@ -64,14 +65,14 @@ class MealPlanGeneratorService
             - "meal_type": one of "breakfast", "lunch", "dinner"
             - "recipe": an object with:
                 - "title": string
-                - "instructions": string
+                - "steps": a nonempty array of single-line cooking instructions in order. Do not number the strings. Include preparation, heat, timing, and doneness where applicable.
                 - "ingredients": array of objects with:
                     - "name": string
                     - "quantity": number
                     - "unit": string
 
       Example of one entry in the array:
-      {"meal_type":"breakfast","recipe":{"title":"Oat bowl","instructions":"Cook oats in water.","ingredients":[{"name":"oats","quantity":40,"unit":"g"},{"name":"water","quantity":200,"unit":"g"}]}}
+      {"meal_type":"breakfast","recipe":{"title":"Oat bowl","steps":["Bring the water to a boil in a small saucepan.","Stir in the oats and simmer over low heat for 5 minutes until thickened."],"ingredients":[{"name":"oats","quantity":40,"unit":"g"},{"name":"water","quantity":200,"unit":"g"}]}}
 
       Do not return an empty array. Produce all three complete recipes even if the pantry is empty.
       Respond with only the JSON array. Do not include markdown, code blocks, or extra text.
@@ -107,7 +108,8 @@ class MealPlanGeneratorService
       meal_plan = @user.meal_plans.create!(start_date: Date.today, end_date: Date.today)
       meal_plan_data.each_with_index do |meal, index|
         recipe_data = meal["recipe"]
-        recipe = @user.recipes.create!(title: recipe_data["title"], instructions: recipe_data["instructions"])
+        instructions = recipe_data.fetch("steps").map.with_index(1) { |step, number| "#{number}. #{step.strip}" }.join("\n")
+        recipe = @user.recipes.create!(title: recipe_data["title"], instructions: instructions)
         prepared_ingredients[index].each do |attributes|
           recipe.recipe_ingredients.find_or_create_by!(attributes.except(:nutrition_measure)) do |line|
             line.nutrition_measure = attributes[:nutrition_measure]
@@ -127,7 +129,7 @@ class MealPlanGeneratorService
 
       recipe = meal["recipe"]
       recipe.is_a?(Hash) && recipe["title"].is_a?(String) && recipe["title"].present? &&
-        recipe["instructions"].is_a?(String) && recipe["instructions"].present? &&
+        valid_steps?(recipe["steps"]) &&
         recipe["ingredients"].is_a?(Array) && recipe["ingredients"].any? &&
         recipe["ingredients"].all? do |ingredient|
           ingredient.is_a?(Hash) && ingredient["name"].is_a?(String) && ingredient["name"].present? &&
@@ -137,5 +139,11 @@ class MealPlanGeneratorService
     end
     valid &&= meals.map { |meal| meal["meal_type"].downcase }.sort == MealPlanRecipe.meal_types.keys.sort
     raise ArgumentError, "Meal plan must contain a complete breakfast, lunch and dinner" unless valid
+  end
+
+  def valid_steps?(steps)
+    steps.is_a?(Array) && steps.any? && steps.all? do |step|
+      step.is_a?(String) && step.present? && !step.match?(/\R|\x00/) && !step.match?(NUMBERED_STEP_PREFIX)
+    end
   end
 end

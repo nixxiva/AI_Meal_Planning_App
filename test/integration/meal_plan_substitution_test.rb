@@ -31,6 +31,28 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a response failure after generation leaves one complete day that can be reopened" do
+    failed_response = ->(*) { raise "Simulated response rendering failure" }
+    assert_difference "@user.meal_plans.count", 1 do
+      RecipePhotoSerializer.stub(:new, failed_response) do
+        generate_plan
+        assert_response :unprocessable_entity
+      end
+    end
+
+    saved = @user.meal_plans.sole
+    path = "/api/v1/users/#{@user.id}/meal_plans"
+    get path, headers: auth_headers
+    assert_response :ok
+    assert_equal [ saved.id ], response.parsed_body.pluck("id")
+
+    get "#{path}/#{saved.id}", headers: auth_headers
+    assert_response :ok
+    meals = response.parsed_body.dig("data", "meal_plan_recipes")
+    assert_equal %w[breakfast dinner lunch], meals.pluck("meal_type").sort
+    assert_equal [ "1. Cook" ], meals.map { |meal| meal.dig("recipe", "instructions") }.uniq
+  end
+
   test "viewing a saved plan returns named meals and nested ingredients without provider work" do
     generate_plan
     assert_response :success
@@ -154,7 +176,7 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
 
       generation_prompts << prompt
       %w[breakfast lunch dinner].map do |meal|
-        { "meal_type" => meal, "recipe" => { "title" => "#{meal} bowl", "instructions" => "Cook",
+        { "meal_type" => meal, "recipe" => { "title" => "#{meal} bowl", "steps" => [ "Cook" ],
           "ingredients" => [
             { "name" => "rice", "quantity" => 50, "unit" => "g" },
             { "name" => " CARROT ", "quantity" => 50, "unit" => "g" }
