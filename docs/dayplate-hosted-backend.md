@@ -8,6 +8,8 @@ Set these values on the Rails service. Keep keys in the hosting secret store.
 - `DAYPLATE_FRONTEND_URL` is the public HTTPS frontend entry page. Rails uses its origin for CORS and redirects confirmation links back to the entry page with a status flag.
 - `BREVO_API_KEY` is the Brevo transactional API key.
 - `BREVO_SENDER_EMAIL` is the email address verified in Brevo. Authenticate the sending domain before the pilot.
+- `DAYPLATE_PILOT_ALLOWED_EMAILS` is required. Set a private, comma-separated list of friends' signup addresses on the Rails service. Rails normalizes case and surrounding spaces and rejects missing or invalid configuration at boot.
+- `DAYPLATE_PILOT_MAIL_DAILY_LIMIT` is optional and defaults to 30 reserved sends in a 24-hour window.
 - `DATABASE_URL` is the direct, TLS-enabled connection string for a fresh Neon database dedicated to the pilot. Keep the TLS options from Neon.
 - `RAILS_MASTER_KEY` must decrypt the Rails credentials file used by the release. That file must contain `devise_jwt_secret_key`. Keep `SECRET_KEY_BASE` stable across releases, either in Rails credentials or as an environment secret.
 - `MEAL_AI_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` enable the meal-generation provider. The token must have Workers AI access in the chosen account.
@@ -26,8 +28,12 @@ Keep recipe photo generation disabled for the initial hosted pilot. It needs sep
 
 ## Confirmation recovery
 
-If Brevo rejects or times out on the first confirmation request, signup still returns HTTP 200 for the saved pending account and adds `status.confirmation_delivery: "retry"`. Offer resend in the frontend. The resend endpoint still returns generic HTTP 202 for a valid address, including when delivery fails. A 202 is an acknowledgement of the request. Brevo acceptance and inbox delivery are separate events.
+Hosted signup returns HTTP 200 with `status.code: 200` and `status.confirmation_delivery: "check_inbox"` for well-formed requests regardless of eligibility, duplicate accounts, limits, or a failed first send. Show conditional copy such as “If this address can join Dayplate, check your inbox or request a new link.” An approved account remains pending if mail is delayed or fails. The local demo retains its existing signup and retry responses.
+
+Resend still returns HTTP 202 and `{"status":"accepted"}` for a valid address. The hosted password-recovery request gives the same acknowledgement. These responses acknowledge the request, while Brevo acceptance and delivery to an inbox are separate events.
 
 ## Before making the API public
 
-Apply a friends-only access or signup gate and server-side request limits to signup, confirmation resend, and the existing Devise password-recovery route. Add a shared per-recipient send cooldown and a project mail cap. Start by allowing one resend per recipient per minute and limit signup and resend attempts per source IP over a longer window. Test the limits against the Rails origin directly, including provider outages, and ensure they do not reveal which accounts exist. Frontend-only limits and CORS do not enforce this.
+Signup, confirmation resend, and password recovery share a limit of 10 requests per IP in 15 minutes for allowlisted addresses. Mail across those actions shares a one-minute per-recipient cooldown and the project limit. Failed provider calls count toward both mail limits. PostgreSQL shares the counters across instances and restarts. Hosted profile email changes are disabled during the pilot because Devise would otherwise send a separate reconfirmation email. Other profile fields remain editable.
+
+Verify the client IP Rails sees behind Render's proxy before opening the hosted pilot. Hosted responses suppress eligibility and account details. Because delivery runs during the request, response time can still vary. Delete expired hashed limit rows during routine database maintenance to keep the table small, using `./bin/rails runner 'PilotMailWindow.where("expires_at < ?", 1.day.ago).delete_all'` against the pilot database.

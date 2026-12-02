@@ -18,7 +18,16 @@ class Api::V1::Users::ConfirmationsController < Devise::ConfirmationsController
   private
 
   def deliver_confirmation(email)
-    resource_class.find_by(email: email, confirmed_at: nil)&.send_confirmation_instructions
+    if PilotMailAccess.enabled?
+      return unless PilotMailAccess.permit_request?(email, request.remote_ip)
+
+      user = resource_class.find_by(email: email, confirmed_at: nil)
+      return unless user && !user.pending_reconfirmation? && PilotMailAccess.reserve_delivery(email)
+
+      user.send_confirmation_instructions
+    else
+      resource_class.find_by(email: email, confirmed_at: nil)&.send_confirmation_instructions
+    end
   rescue BrevoDelivery::DeliveryError => error
     Rails.logger.warn(error.message)
   end

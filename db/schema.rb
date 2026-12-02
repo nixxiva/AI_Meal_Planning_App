@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -124,6 +124,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_000000) do
     t.string "name"
     t.index [ "ingredient_id" ], name: "index_pantry_items_on_ingredient_id"
     t.index [ "user_id" ], name: "index_pantry_items_on_user_id"
+  end
+
+  create_table "pilot_mail_windows", id: :string, force: :cascade do |t|
+    t.integer "attempts", null: false
+    t.datetime "expires_at", null: false
+    t.index [ "expires_at" ], name: "index_pilot_mail_windows_on_expires_at"
+    t.check_constraint "attempts > 0", name: "pilot_mail_windows_positive_attempts"
   end
 
   create_table "ratings", force: :cascade do |t|

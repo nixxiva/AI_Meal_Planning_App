@@ -13,7 +13,8 @@ Rails.application.routes.draw do
                  controllers: {
                    sessions: "api/v1/users/sessions",
                    registrations: "api/v1/users/registrations",
-                   confirmations: "api/v1/users/confirmations"
+                   confirmations: "api/v1/users/confirmations",
+                   passwords: "api/v1/users/passwords"
                  }
 
       resources :users, only: [ :show ], controller: "users/user_profiles" do
