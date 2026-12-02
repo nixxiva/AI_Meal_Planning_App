@@ -5,15 +5,27 @@ module Api
 
       before_action :sign_up_params, only: [ :create ]
 
+      def create
+        super
+      rescue BrevoDelivery::DeliveryError => error
+        raise unless resource&.persisted?
+
+        Rails.logger.warn(error.message)
+        respond_with(resource, confirmation_delivery: "retry")
+      end
+
       private
 
-      def respond_with(resource, _opts = {})
+      def respond_with(resource, opts = {})
         if resource.persisted?
-          render json: {
-            status: { code: 200, message: "Signed up successfully. Please confirm your email.",
-                      token: @token,
-                      data: UserSerializer.new(resource).serializable_hash[:data][:attributes] }
-        }
+          status = { code: 200, message: "Signed up successfully. Please confirm your email.",
+                     token: @token,
+                     data: UserSerializer.new(resource).serializable_hash[:data][:attributes] }
+          if opts[:confirmation_delivery]
+            status[:confirmation_delivery] = opts[:confirmation_delivery]
+            status[:message] = "Account created. Request another confirmation email if you haven't received it."
+          end
+          render json: { status: status }
 
         else
           render json: {

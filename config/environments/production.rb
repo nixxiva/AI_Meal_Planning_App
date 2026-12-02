@@ -1,6 +1,21 @@
 require "active_support/core_ext/integer/time"
+require_relative "../../lib/brevo_delivery"
 
 Rails.application.configure do
+  backend_url = URI.parse(ENV.fetch("DAYPLATE_BACKEND_URL"))
+  unless backend_url.is_a?(URI::HTTPS) && backend_url.host.present? &&
+      [ "", "/" ].include?(backend_url.path) && backend_url.userinfo.nil? &&
+      backend_url.query.nil? && backend_url.fragment.nil?
+    raise ArgumentError, "DAYPLATE_BACKEND_URL must be an HTTPS origin"
+  end
+
+  sender_email = ENV.fetch("BREVO_SENDER_EMAIL").strip
+  unless URI::MailTo::EMAIL_REGEXP.match?(sender_email)
+    raise ArgumentError, "BREVO_SENDER_EMAIL must be an email address verified in Brevo"
+  end
+  api_key = ENV.fetch("BREVO_API_KEY").strip
+  raise ArgumentError, "BREVO_API_KEY must be set" if api_key.blank?
+
   # Settings specified here will take precedence over those in config/application.rb.
 
   # Code is not reloaded between requests.
@@ -44,8 +59,8 @@ Rails.application.configure do
   # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
   config.force_ssl = true
 
-  # Skip http-to-https redirect for the default health check endpoint.
-  # config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
+  # Render probes the container over HTTP.
+  config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
 
   # Log to STDOUT by default
   config.logger = ActiveSupport::Logger.new(STDOUT)
@@ -71,9 +86,10 @@ Rails.application.configure do
   # caching is enabled.
   config.action_mailer.perform_caching = false
 
-  # Ignore bad email addresses and do not raise email delivery errors.
-  # Set this to true and configure the email server for immediate delivery to raise delivery errors.
-  # config.action_mailer.raise_delivery_errors = false
+  ActionMailer::Base.add_delivery_method(:brevo, BrevoDelivery, api_key: api_key, sender_email: sender_email)
+  config.action_mailer.delivery_method = :brevo
+  config.action_mailer.raise_delivery_errors = true
+  config.action_mailer.default_url_options = { protocol: "https", host: backend_url.host, port: backend_url.port }
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).

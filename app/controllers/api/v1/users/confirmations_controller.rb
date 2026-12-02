@@ -3,7 +3,7 @@ class Api::V1::Users::ConfirmationsController < Devise::ConfirmationsController
     email = resend_email
     return render json: { error: "Enter a valid email address." }, status: :unprocessable_entity unless email
 
-    resource_class.find_by(email: email, confirmed_at: nil)&.send_confirmation_instructions
+    deliver_confirmation(email)
     render json: { status: "accepted" }, status: :accepted
   end
 
@@ -16,6 +16,12 @@ class Api::V1::Users::ConfirmationsController < Devise::ConfirmationsController
   end
 
   private
+
+  def deliver_confirmation(email)
+    resource_class.find_by(email: email, confirmed_at: nil)&.send_confirmation_instructions
+  rescue BrevoDelivery::DeliveryError => error
+    Rails.logger.warn(error.message)
+  end
 
   def resend_email
     user = params[:user]
