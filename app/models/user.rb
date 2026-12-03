@@ -40,7 +40,7 @@ class User < ApplicationRecord
   end
 
   def keep_pilot_email
-    errors.add(:email, "cannot be changed during the Dayplate pilot")
+    errors.add(:email, "cannot be changed during the Mealiably pilot")
   end
 
   # jti

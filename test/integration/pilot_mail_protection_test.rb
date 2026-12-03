@@ -53,6 +53,7 @@ class PilotMailProtectionTest < ActionDispatch::IntegrationTest
     assert_equal [ 200 ], [ rejected, known, accepted, duplicate ].map(&:status).uniq
     assert_equal [ accepted.parsed_body ], [ rejected, known, accepted, duplicate ].map(&:parsed_body).uniq
     assert_equal "check_inbox", accepted.parsed_body.dig("status", "confirmation_delivery")
+    assert_equal "If this address can join Mealiably, check your inbox or request a new link.", accepted.parsed_body.dig("status", "message")
     assert_not User.exists?(email: UNINVITED)
     assert_not User.find_by!(email: FRIEND).confirmed?
     assert_equal [ FRIEND ], @messages.pop(true).to
@@ -84,7 +85,10 @@ class PilotMailProtectionTest < ActionDispatch::IntegrationTest
     replies.each { |reply| assert_generic_acceptance(reply) }
     assert_generic_acceptance(reset_email(OTHER))
     assert_generic_acceptance(reset_email(UNINVITED))
-    reset_token = token_from(@messages.pop(true), "reset_password_token")
+    reset_mail = @messages.pop(true)
+    assert_equal "Reset your Mealiably password", reset_mail.subject
+    assert_includes reset_mail.body.decoded, "Use this link to reset your Mealiably password."
+    reset_token = token_from(reset_mail, "reset_password_token")
     assert_empty @messages
 
     reset_user = User.reset_password_by_token(reset_password_token: reset_token,

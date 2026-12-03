@@ -30,19 +30,19 @@ module Api
 
       def acknowledge_pilot_signup
         render json: { status: { code: 200, confirmation_delivery: "check_inbox",
-          message: "If this address can join Dayplate, check your inbox or request a new link." } }
+          message: "If this address can join Mealiably, check your inbox or request a new link." } }
       end
 
       def respond_with(resource, opts = {})
         return acknowledge_pilot_signup if action_name == "create" && PilotMailAccess.enabled?
 
         if resource.persisted?
-          status = { code: 200, message: "Signed up successfully. Please confirm your email.",
+          status = { code: 200, message: "Welcome to Mealiably. Please confirm your email.",
                      token: @token,
                      data: UserSerializer.new(resource).serializable_hash[:data][:attributes] }
           if opts[:confirmation_delivery]
             status[:confirmation_delivery] = opts[:confirmation_delivery]
-            status[:message] = "Account created. Request another confirmation email if you haven't received it."
+            status[:message] = "Your Mealiably account was created. Request another confirmation email if you haven't received it."
           end
           render json: { status: status }
 

@@ -12,8 +12,12 @@ class BrevoDelivery
   end
 
   def deliver!(message)
+    sender = { email: @sender_email }
+    display_name = message[:from]&.display_names&.first
+    sender[:name] = display_name if display_name.present?
+
     payload = {
-      sender: { email: @sender_email },
+      sender: sender,
       to: message.to.map { |email| { email: email } },
       subject: message.subject
     }

@@ -1,4 +1,4 @@
-# Dayplate hosted backend
+# Mealiably hosted backend
 
 ## Production configuration
 
@@ -7,7 +7,7 @@ Set these values on the Rails service. Keep keys in the hosting secret store.
 - `DAYPLATE_BACKEND_URL` is the public Rails HTTPS origin used in Devise email links.
 - `DAYPLATE_FRONTEND_URL` is the public HTTPS frontend entry page. Rails uses its origin for CORS and redirects confirmation links back to the entry page with a status flag.
 - `BREVO_API_KEY` is the Brevo transactional API key.
-- `BREVO_SENDER_EMAIL` is the email address verified in Brevo. Authenticate the sending domain before the pilot.
+- `BREVO_SENDER_EMAIL` is the email address verified in Brevo. Emails display Mealiably as the sender name. Authenticate the sending domain before the pilot.
 - `DAYPLATE_PILOT_ALLOWED_EMAILS` is required. Set a private, comma-separated list of friends' signup addresses on the Rails service. Rails normalizes case and surrounding spaces and rejects missing or invalid configuration at boot.
 - `DAYPLATE_PILOT_MAIL_DAILY_LIMIT` is optional and defaults to 30 reserved sends in a 24-hour window.
 - `DATABASE_URL` is the direct, TLS-enabled connection string for a fresh Neon database dedicated to the pilot. Keep the TLS options from Neon.
@@ -19,6 +19,8 @@ Keep recipe photo generation disabled for the initial hosted pilot. It needs sep
 
 ## Render startup
 
+Use `mealiably-api` for the Render service and `mealiably` for the Cloudflare frontend Worker.
+
 1. Build the existing Dockerfile from the approved Git revision in a Linux checkout. Keep its default command, `./bin/rails server`, and let Render supply `PORT`.
 2. The existing entrypoint runs `./bin/rails db:prepare` before starting Rails. On a fresh database, this initializes the schema and seeds the seven health goals. If the database was initialized earlier without the seeds, run `./bin/rails db:seed` deliberately against the pilot database.
 3. Configure `/up` as the Render health check. After startup, check that `GET /api/v1/health_goals` returns seven goals to verify database access and seed data separately.
@@ -28,7 +30,7 @@ Keep recipe photo generation disabled for the initial hosted pilot. It needs sep
 
 ## Confirmation recovery
 
-Hosted signup returns HTTP 200 with `status.code: 200` and `status.confirmation_delivery: "check_inbox"` for well-formed requests regardless of eligibility, duplicate accounts, limits, or a failed first send. Show conditional copy such as “If this address can join Dayplate, check your inbox or request a new link.” An approved account remains pending if mail is delayed or fails. The local demo retains its existing signup and retry responses.
+Hosted signup returns HTTP 200 with `status.code: 200` and `status.confirmation_delivery: "check_inbox"` for well-formed requests regardless of eligibility, duplicate accounts, limits, or a failed first send. Show conditional copy such as “If this address can join Mealiably, check your inbox or request a new link.” An approved account remains pending if mail is delayed or fails. The local demo continues to use its existing signup and retry response fields.
 
 Resend still returns HTTP 202 and `{"status":"accepted"}` for a valid address. The hosted password-recovery request gives the same acknowledgement. These responses acknowledge the request, while Brevo acceptance and delivery to an inbox are separate events.
 

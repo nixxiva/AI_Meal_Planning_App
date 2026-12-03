@@ -6,7 +6,7 @@ class HostedConfirmationDeliveryTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
 
   EMAIL = "hosted-friend@example.test"
-  SENDER = "dayplate@example.test"
+  SENDER = "mealiably@example.test"
   PASSWORD = "isolated-password"
 
   setup do
@@ -25,12 +25,14 @@ class HostedConfirmationDeliveryTest < ActionDispatch::IntegrationTest
     requests = capture_brevo do
       signup
       assert_response :ok
+      assert_equal "Welcome to Mealiably. Please confirm your email.", response.parsed_body.dig("status", "message")
     end
 
     payload = requests.sole
-    assert_equal({ "email" => SENDER }, payload.fetch("sender"))
+    assert_equal({ "email" => SENDER, "name" => "Mealiably" }, payload.fetch("sender"))
     assert_equal [ { "email" => EMAIL } ], payload.fetch("to")
-    assert_match(/confirmation/i, payload.fetch("subject"))
+    assert_equal "Confirm your Mealiably account", payload.fetch("subject")
+    assert_includes payload.fetch("htmlContent"), "Confirm your email to finish setting up your Mealiably account."
     assert_confirmation_works(payload)
   end
 
@@ -45,6 +47,7 @@ class HostedConfirmationDeliveryTest < ActionDispatch::IntegrationTest
     assert_equal 1, requests.size
     response_data = response.parsed_body.fetch("status")
     assert_equal "retry", response_data.fetch("confirmation_delivery")
+    assert_equal "Your Mealiably account was created. Request another confirmation email if you haven't received it.", response_data.fetch("message")
     refute_includes response.body, "Provider detail"
     assert_nil response.headers["Authorization"]
     assert_not User.find_by!(email: EMAIL).confirmed?
