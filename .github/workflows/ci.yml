@@ -79,7 +79,7 @@ jobs:
           bundle exec ruby -r ./test/support/isolated_boot bin/rails test:all
 
       - name: Keep screenshots from failed system tests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: screenshots
