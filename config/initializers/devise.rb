@@ -364,13 +364,22 @@ Devise.setup do |config|
   # changed. Defaults to true, so a user is signed in automatically after changing a password.
   # config.sign_in_after_change_password = true
   config.jwt do |jwt|
-  jwt.secret = Rails.application.credentials.devise_jwt_secret_key!
-  jwt.dispatch_requests = [
-    [ "POST", %r{^/api/v1/login$} ]
-  ]
-  jwt.revocation_requests = [
-    [ "DELETE", %r{^/api/v1/logout$} ]
-  ]
-  jwt.expiration_time = 1.day.to_i
+    jwt.secret = if Rails.env.production?
+      secret = ENV.fetch("DEVISE_JWT_SECRET_KEY")
+      if secret.blank? || secret == Rails.application.secret_key_base
+        raise ArgumentError, "DEVISE_JWT_SECRET_KEY must be set and differ from SECRET_KEY_BASE"
+      end
+
+      secret
+    else
+      Rails.application.credentials.devise_jwt_secret_key!
+    end
+    jwt.dispatch_requests = [
+      [ "POST", %r{^/api/v1/login$} ]
+    ]
+    jwt.revocation_requests = [
+      [ "DELETE", %r{^/api/v1/logout$} ]
+    ]
+    jwt.expiration_time = 1.day.to_i
   end
 end

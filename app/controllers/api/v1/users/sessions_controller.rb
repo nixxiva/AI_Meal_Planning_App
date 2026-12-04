@@ -53,7 +53,7 @@ module Api
         if request.headers["Authorization"].present?
           begin
             jwt_payload = JWT.decode(request.headers["Authorization"].split.last,
-                                     Rails.application.credentials.devise_jwt_secret_key!).first
+                                     Warden::JWTAuth.config.secret).first
 
             current_user = User.find_by(jti: jwt_payload["jti"])
           rescue JWT::DecodeError

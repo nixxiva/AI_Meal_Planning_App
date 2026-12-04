@@ -2,11 +2,14 @@ require "active_support/core_ext/integer/time"
 require_relative "../../lib/brevo_delivery"
 
 Rails.application.configure do
-  backend_url = URI.parse(ENV.fetch("DAYPLATE_BACKEND_URL"))
+  config.secret_key_base = ENV.fetch("SECRET_KEY_BASE")
+  Devise.secret_key = config.secret_key_base
+
+  backend_url = URI.parse(ENV["DAYPLATE_BACKEND_URL"].presence || ENV.fetch("RENDER_EXTERNAL_URL"))
   unless backend_url.is_a?(URI::HTTPS) && backend_url.host.present? &&
       [ "", "/" ].include?(backend_url.path) && backend_url.userinfo.nil? &&
       backend_url.query.nil? && backend_url.fragment.nil?
-    raise ArgumentError, "DAYPLATE_BACKEND_URL must be an HTTPS origin"
+    raise ArgumentError, "DAYPLATE_BACKEND_URL or RENDER_EXTERNAL_URL must be an HTTPS origin"
   end
 
   sender_email = ENV.fetch("BREVO_SENDER_EMAIL").strip

@@ -4,16 +4,19 @@
 
 Set these values on the Rails service. Keep keys in the hosting secret store.
 
-- `DAYPLATE_BACKEND_URL` is the public Rails HTTPS origin used in Devise email links.
+- `DAYPLATE_BACKEND_URL` optionally overrides the public Rails HTTPS origin used in Devise email links. Leave it blank to use the HTTPS origin Render provides in `RENDER_EXTERNAL_URL`.
 - `DAYPLATE_FRONTEND_URL` is the public HTTPS frontend entry page. Rails uses its origin for CORS and redirects confirmation links back to the entry page with a status flag.
 - `BREVO_API_KEY` is the Brevo transactional API key.
 - `BREVO_SENDER_EMAIL` is the email address verified in Brevo. Emails display Mealiably as the sender name. Authenticate the sending domain before the pilot.
 - `DAYPLATE_PILOT_ALLOWED_EMAILS` is required. Set a private, comma-separated list of friends' signup addresses on the Rails service. Rails normalizes case and surrounding spaces and rejects missing or invalid configuration at boot.
 - `DAYPLATE_PILOT_MAIL_DAILY_LIMIT` is optional and defaults to 30 reserved sends in a 24-hour window.
 - `DATABASE_URL` is the direct, TLS-enabled connection string for a fresh Neon database dedicated to the pilot. Keep the TLS options from Neon.
-- `RAILS_MASTER_KEY` must decrypt the Rails credentials file used by the release. That file must contain `devise_jwt_secret_key`. Keep `SECRET_KEY_BASE` stable across releases, either in Rails credentials or as an environment secret.
+- `SECRET_KEY_BASE` is the production Rails signing secret. Generate a fresh value for the hosted pilot and keep it stable across releases.
+- `DEVISE_JWT_SECRET_KEY` is the production sign-in token signing secret. Generate it separately from `SECRET_KEY_BASE` and keep it stable across releases.
 - `MEAL_AI_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` enable the meal-generation provider. The token must have Workers AI access in the chosen account.
 - `NUTRITIONIX_APP_ID` and `NUTRITIONIX_APP_KEY` enable nutrition lookup.
+
+Leave `RAILS_MASTER_KEY` unset for the hosted pilot. Rails boots with the environment settings above.
 
 Keep recipe photo generation disabled for the initial hosted pilot. It needs separate worker setup and storage that survives restarts. Development continues to capture mail under `tmp/mail` and Rails tests use the test mailer.
 
