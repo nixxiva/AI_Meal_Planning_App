@@ -75,7 +75,7 @@ class VerifiedRecipeMeasurementsTest < ActionDispatch::IntegrationTest
   test "AI plans and adjustments use the same reference without exposing the snapshot" do
     ingredient_row = { name: EGG, quantity: 2, unit: "eggs" }
     meals = %w[breakfast lunch dinner].map do |type|
-      { meal_type: type, recipe: { title: type, instructions: "Cook",
+      { meal_type: type, recipe: { title: type, steps: [ "Cook" ],
         ingredients: [ ingredient_row, ingredient_row, ingredient_row.merge(quantity: 1) ] } }
     end
     generated = nil

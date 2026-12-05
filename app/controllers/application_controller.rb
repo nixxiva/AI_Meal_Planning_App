@@ -30,7 +30,7 @@ class ApplicationController < ActionController::API
     token = request.headers["Authorization"]&.split(" ")&.last
     if token
       begin
-        decoded_token = JWT.decode(token, Rails.application.credentials.devise_jwt_secret_key!, true, { algorithm: "HS256" })
+        decoded_token = JWT.decode(token, Warden::JWTAuth.config.secret, true, { algorithm: "HS256" })
         user_id = decoded_token[0]["sub"]
 
         Rails.logger.debug("Decoded user_id: #{user_id}")

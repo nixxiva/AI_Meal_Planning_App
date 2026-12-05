@@ -6,6 +6,8 @@ gem "rails", "~> 8.1.0", ">= 8.1.4.1"
 gem "pg", "~> 1.1"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", ">= 5.0"
+gem "solid_queue", "~> 1.7"
+gem "aws-sdk-s3", "~> 1.0", require: false
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 # gem "jbuilder"
 # Use Redis adapter to run Action Cable in production

@@ -9,9 +9,6 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
       first_name: "Meal", last_name: "Planner", role: "member")
     @user.skip_confirmation!
     @user.save!
-    @user.allergies.create!(allergy_name: "Peanut")
-    @user.disliked_ingredients.create!(ingredient_name: "Celery")
-    @user.dietary_preferences.create!(pref_name: "Vegetarian")
     @rice = Ingredient.create!(ingredient_name: "rice", calories_per_gram: 1,
       protein_per_gram: 0, fat_per_gram: 0, carbs_per_gram: 1, serving_weight_grams: 100)
     NutritionService.stub(:new, nutrition_stub) do
@@ -19,31 +16,45 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "generation keeps response fields and requests one restricted suggestion per missing ingredient" do
-    generate_with_substitute("Broccoli")
+  test "generation returns three saved meals and compatible fields without requesting substitutions" do
+    assert_difference "@user.meal_plans.count", 1 do
+      generate_plan
+    end
     assert_response :success
     assert_equal %w[breakfast dinner lunch], response.parsed_body.fetch("meal_plan_recipes").pluck("meal_type").sort
-    assert_equal [ "carrot" ], @suggestion_calls
-    assert_equal 1, @substitution_prompts.length
-    assert_includes @substitution_prompts.first, "Peanut"
-    assert_includes @substitution_prompts.first, "Celery"
-    assert_includes @substitution_prompts.first, "Vegetarian"
+    assert_equal 1, @generation_prompts.length
 
     response_ingredients.each do |ingredient|
-      assert ingredient.key?("from_pantry")
-      assert ingredient.key?("substitute")
-      if ingredient.fetch("ingredient").fetch("ingredient_name") == "rice"
-        assert_equal true, ingredient.fetch("from_pantry")
-        assert_nil ingredient.fetch("substitute")
-      else
-        assert_equal false, ingredient.fetch("from_pantry")
-        assert_equal "Broccoli", ingredient.fetch("substitute")
-      end
+      assert_equal ingredient.dig("ingredient", "ingredient_name") == "rice", ingredient.fetch("from_pantry")
+      assert_nil ingredient.fetch("substitute")
+      assert_includes %w[covered short], ingredient.dig("pantry_preview", "status")
     end
   end
 
+  test "a response failure after generation leaves one complete day that can be reopened" do
+    failed_response = ->(*) { raise "Simulated response rendering failure" }
+    assert_difference "@user.meal_plans.count", 1 do
+      RecipePhotoSerializer.stub(:new, failed_response) do
+        generate_plan
+        assert_response :unprocessable_entity
+      end
+    end
+
+    saved = @user.meal_plans.sole
+    path = "/api/v1/users/#{@user.id}/meal_plans"
+    get path, headers: auth_headers
+    assert_response :ok
+    assert_equal [ saved.id ], response.parsed_body.pluck("id")
+
+    get "#{path}/#{saved.id}", headers: auth_headers
+    assert_response :ok
+    meals = response.parsed_body.dig("data", "meal_plan_recipes")
+    assert_equal %w[breakfast dinner lunch], meals.pluck("meal_type").sort
+    assert_equal [ "1. Cook" ], meals.map { |meal| meal.dig("recipe", "instructions") }.uniq
+  end
+
   test "viewing a saved plan returns named meals and nested ingredients without provider work" do
-    generate_with_substitute("Broccoli")
+    generate_plan
     assert_response :success
     plan = response.parsed_body
     path = "/api/v1/users/#{@user.id}/meal_plans"
@@ -55,7 +66,13 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
 
       get path, headers: auth_headers
       assert_response :success
-      assert_equal shown_meals, response.parsed_body.sole.fetch("meal_plan_recipes")
+      listed_meals = response.parsed_body.sole.fetch("meal_plan_recipes")
+      shown_meals.each do |meal|
+        meal.fetch("recipe").fetch("recipe_ingredients").each do |row|
+          assert row.delete("pantry_preview")
+        end
+      end
+      assert_equal shown_meals, listed_meals
       assert_equal %w[breakfast dinner lunch], shown_meals.pluck("meal_type").sort
       assert_equal %w[carrot rice], shown_meals.first.dig("recipe", "recipe_ingredients").map { |row| row.dig("ingredient", "ingredient_name") }.sort
     end
@@ -70,7 +87,7 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     @user.pantry_items.create!(name: "Pasta", quantity: Float::INFINITY, unit: "g", ingredient: @rice)
     inventory = @user.pantry_items.order(:id).map(&:attributes)
 
-    generate_with_substitute("Broccoli")
+    generate_plan
     assert_response :success
 
     guidance = pantry_guidance
@@ -85,17 +102,39 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     rice_lines = response_ingredients.select { |row| row.dig("ingredient", "ingredient_name") == "rice" }
     assert_equal 150, rice_lines.sum { |row| row.fetch("quantity").to_f }
     assert rice_lines.all? { |row| row.fetch("from_pantry") && row.fetch("substitute").nil? }
-    assert_equal [ "carrot" ], @suggestion_calls
     assert_equal inventory, @user.pantry_items.reload.order(:id).map(&:attributes)
+  end
+
+  test "reopening checks all meals again using the current pantry" do
+    generate_plan
+    assert_response :success
+    plan = response.parsed_body
+    assert_equal %w[covered covered short], rice_previews(plan).map { |preview| preview.fetch("status") }
+
+    pantry = @user.pantry_items.sole
+    assert_equal 100, pantry.reload.quantity
+    pantry.update!(quantity: 50)
+    no_provider = ->(*) { flunk "Reading a saved plan should not call the provider" }
+    OpenaiService.stub(:new, no_provider) do
+      get "/api/v1/users/#{@user.id}/meal_plans/#{plan.fetch("id")}", headers: auth_headers
+      assert_response :ok
+    end
+
+    preview = rice_previews(response.parsed_body.fetch("data"))
+    assert_equal %w[covered short short], preview.map { |row| row.fetch("status") }
+    assert_equal [ "50", "50" ], preview.drop(1).map { |row| row.fetch("missing_quantity") }
+    assert_equal 50, pantry.reload.quantity
   end
 
   test "empty pantry is sent without guessed stock" do
     @user.pantry_items.delete_all
 
-    generate_with_substitute("Broccoli")
+    generate_plan
     assert_response :success
     assert_empty pantry_guidance
     assert response_ingredients.none? { |row| row.fetch("from_pantry") }
+    assert response_ingredients.all? { |row| row.dig("pantry_preview", "status") == "short" }
+    assert_equal 3, response.parsed_body.fetch("meal_plan_recipes").size
     assert_empty @user.pantry_items.reload
   end
 
@@ -108,7 +147,7 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     @user.pantry_items.create!(name: "Lentils", unit: "g", ingredient: @rice)
     @user.pantry_items.create!(name: "Beans", quantity: 0, ingredient: @rice)
 
-    generate_with_substitute("Broccoli")
+    generate_plan
     assert_response :success
     guidance = pantry_guidance
     assert_includes guidance, { "name" => "Rice", "quantity" => 0, "unit" => "g" }
@@ -116,42 +155,9 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     assert_includes guidance, { "name" => "Lentils", "quantity" => nil, "unit" => nil }
     assert_match(/zero quantity.*out of stock/, @generation_prompts.sole)
     assert_equal 0.0, stock.reload.quantity
-    assert_equal [ "carrot" ], @suggestion_calls
     rice_lines = response_ingredients.select { |row| row.dig("ingredient", "ingredient_name") == "rice" }
     assert_equal 3, rice_lines.size
     assert rice_lines.all? { |row| row.fetch("from_pantry") && row.fetch("substitute").nil? }
-  end
-
-  test "known allergy and disliked suggestions are withheld after normalizing case and whitespace" do
-    [ " PEANUT ", " celery " ].each do |suggestion|
-      generate_with_substitute(suggestion)
-      assert_response :success
-      assert response_ingredients.all? { |ingredient| ingredient.fetch("substitute").nil? }
-    end
-  end
-
-  test "blank suggestions remain unavailable without repeated provider requests" do
-    generate_with_substitute("  ")
-    assert_response :success
-    assert_equal [ "carrot" ], @suggestion_calls
-    assert response_ingredients.all? { |ingredient| ingredient.fetch("substitute").nil? }
-  end
-
-  test "substitution provider failure leaves the saved plan usable" do
-    assert_difference "@user.meal_plans.count", 1 do
-      generate_with_substitute(StandardError.new("Synthetic provider failure"))
-      assert_response :success
-    end
-    assert_equal [ "carrot" ], @suggestion_calls
-    assert_equal 3, response.parsed_body.fetch("meal_plan_recipes").length
-    assert response_ingredients.all? { |ingredient| ingredient.fetch("substitute").nil? }
-  end
-
-  test "the AI adapter empty response sentinel remains unavailable" do
-    generate_with_substitute("[]")
-    assert_response :success
-    assert_equal [ "carrot" ], @suggestion_calls
-    assert response_ingredients.all? { |ingredient| ingredient.fetch("substitute").nil? }
   end
 
   private
@@ -162,40 +168,25 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     JSON.parse(line.delete_prefix("Available pantry items: "))
   end
 
-  def generate_with_substitute(suggestion)
+  def generate_plan
     generation_prompts = @generation_prompts = []
-    @substitution_prompts = []
-    @suggestion_calls = []
     ai = Object.new
     ai.define_singleton_method(:generate_meal_plan) do |prompt, **|
-      if prompt.include?("Create a 1-day meal plan")
-        generation_prompts << prompt
-        %w[breakfast lunch dinner].map do |meal|
-          { "meal_type" => meal, "recipe" => { "title" => "#{meal} bowl", "instructions" => "Cook",
-            "ingredients" => [
-              { "name" => "rice", "quantity" => 50, "unit" => "g" },
-              { "name" => " CARROT ", "quantity" => 50, "unit" => "g" }
-            ] } }
-        end.to_json
-      else
-        @substitution_prompts << prompt
-        raise suggestion if suggestion.is_a?(Exception)
+      raise "Generate should only request a meal plan" unless prompt.include?("Create a 1-day meal plan")
 
-        suggestion
-      end
-    end
-    ai.instance_variable_set(:@substitution_prompts, @substitution_prompts)
-    service = RecipeSuggestionService.new
-    original = service.method(:suggest_substitute)
-    calls = @suggestion_calls
-    service.define_singleton_method(:suggest_substitute) do |name, **restrictions|
-      calls << name
-      original.call(name, **restrictions)
+      generation_prompts << prompt
+      %w[breakfast lunch dinner].map do |meal|
+        { "meal_type" => meal, "recipe" => { "title" => "#{meal} bowl", "steps" => [ "Cook" ],
+          "ingredients" => [
+            { "name" => "rice", "quantity" => 50, "unit" => "g" },
+            { "name" => " CARROT ", "quantity" => 50, "unit" => "g" }
+          ] } }
+      end.to_json
     end
 
     OpenaiService.stub(:new, ai) do
       NutritionService.stub(:new, nutrition_stub) do
-        RecipeSuggestionService.stub(:new, service) do
+        RecipeSuggestionService.stub(:new, ->(*) { flunk "Generate should not request a swap" }) do
           post "/api/v1/users/#{@user.id}/meal_plans/generate", headers: auth_headers, as: :json
         end
       end
@@ -219,6 +210,13 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
   def response_ingredients
     response.parsed_body.fetch("meal_plan_recipes").flat_map do |meal|
       meal.fetch("recipe").fetch("recipe_ingredients")
+    end
+  end
+
+  def rice_previews(plan)
+    plan.fetch("meal_plan_recipes").sort_by { |meal| MealPlanRecipe.meal_types.fetch(meal.fetch("meal_type")) }.map do |meal|
+      row = meal.fetch("recipe").fetch("recipe_ingredients").find { |line| line.dig("ingredient", "ingredient_name") == "rice" }
+      row.fetch("pantry_preview")
     end
   end
 

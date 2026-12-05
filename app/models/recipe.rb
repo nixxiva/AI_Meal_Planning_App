@@ -12,4 +12,6 @@ class Recipe < ApplicationRecord
   has_many :meal_plan_recipes, dependent: :destroy
 
   has_many :meal_plans, through: :meal_plan_recipes
+
+  has_one :recipe_photo, dependent: :destroy
 end

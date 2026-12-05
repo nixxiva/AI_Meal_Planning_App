@@ -29,6 +29,9 @@ module AiMealPlanner
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    config.active_storage.draw_routes = false
+    config.active_job.queue_adapter = :solid_queue if ENV["MEAL_PHOTO_QUEUE_ENABLED"] == "1"
+
     config.session_store :cookie_store, key: "_interslice_session"
     config.middleware.use ActionDispatch::Cookies
     config.middleware.use config.session_store, config.session_options

@@ -154,6 +154,40 @@ class Api::V1::PantryItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 25.0, "kg" ], item.reload.attributes.values_at("quantity", "unit")
   end
 
+  test "clear_quantity sets stock to unknown while preserving the rest of the pantry item" do
+    item = create_stock
+    path = "#{@path}/#{item.id}"
+    no_lookup = ->(*) { flunk "Clearing an amount should not trigger a nutrition lookup" }
+
+    NutritionService.stub(:new, no_lookup) do
+      patch path, params: { pantry_item: { clear_quantity: true, quantity: nil } }, headers: @headers, as: :json
+      assert_response :ok
+      assert_nil response.parsed_body.fetch("quantity")
+      assert_equal [ "rice", "g", @ingredient.id ], item.reload.attributes.values_at("name", "unit", "ingredient_id")
+      assert_nil item.quantity
+
+      patch path, params: { pantry_item: { clear_quantity: false, quantity: 0 } }, headers: @headers, as: :json
+      assert_response :ok
+      assert_equal 0.0, item.reload.quantity
+    end
+  end
+
+  test "invalid or conflicting clear_quantity input is rejected before lookups and writes" do
+    item = create_stock
+    path = "#{@path}/#{item.id}"
+    original = item.attributes
+    no_lookup = ->(*) { flunk "Invalid clear_quantity should not trigger a nutrition lookup" }
+
+    NutritionService.stub(:new, no_lookup) do
+      [ { clear_quantity: true, quantity: 0 }, { clear_quantity: "true" }, { clear_quantity: nil } ].each do |attributes|
+        patch path, params: { pantry_item: attributes.merge(name: "untracked rice", unit: "kg") }, headers: @headers, as: :json
+        assert_response :unprocessable_entity
+        assert_match(/clear_quantity/, response.parsed_body.fetch("error"))
+        assert_equal original, item.reload.attributes
+      end
+    end
+  end
+
   private
 
   def raw_json(body)

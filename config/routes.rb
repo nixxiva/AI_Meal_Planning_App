@@ -1,4 +1,6 @@
 Rails.application.routes.draw do
+  get "up" => "rails/health#show", as: :rails_health_check
+
   namespace :api do
     namespace :v1 do
       devise_for :users,
@@ -11,7 +13,8 @@ Rails.application.routes.draw do
                  controllers: {
                    sessions: "api/v1/users/sessions",
                    registrations: "api/v1/users/registrations",
-                   confirmations: "api/v1/users/confirmations"
+                   confirmations: "api/v1/users/confirmations",
+                   passwords: "api/v1/users/passwords"
                  }
 
       resources :users, only: [ :show ], controller: "users/user_profiles" do
@@ -47,10 +50,13 @@ Rails.application.routes.draw do
       # Non-nested
       resources :recipes, only: [ :index, :show, :update, :create, :destroy ] do
         member do
+          get :photo
           post :rate
           post :adjust
         end
       end
+      post "recipes/:recipe_id/ingredients/:recipe_ingredient_id/swap_suggestion",
+        to: "recipes#swap_suggestion", constraints: { recipe_id: /[1-9][0-9]*/, recipe_ingredient_id: /[1-9][0-9]*/ }
 
       resources :health_goals, only: [ :index ]
     end

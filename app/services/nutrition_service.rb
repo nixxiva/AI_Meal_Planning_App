@@ -11,10 +11,14 @@ class NutritionService
 
   # Fetch nutrition data from the Nutritionix API
   def fetch_nutrition_data(query, quantity, unit)
-    credentials = Rails.application.credentials.nutritionix
+    app_id, app_key = if Rails.env.production?
+      ENV.values_at("NUTRITIONIX_APP_ID", "NUTRITIONIX_APP_KEY")
+    else
+      Rails.application.credentials.nutritionix.values_at(:app_id, :app_key)
+    end
     headers = HEADERS.merge(
-      "x-app-id" => credentials[:app_id],
-      "x-app-key" => credentials[:app_key]
+      "x-app-id" => app_id,
+      "x-app-key" => app_key
     )
     formatted_query = "#{quantity} #{unit} of #{query}"
     Rails.logger.info "Nutritionix API Request: #{formatted_query}"

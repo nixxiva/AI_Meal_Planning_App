@@ -77,7 +77,7 @@ class MealPlanAiReplyTest < ActionDispatch::IntegrationTest
 
   def reply(finish_reason: "stop")
     meals = %w[breakfast lunch dinner].map do |type|
-      { meal_type: type, recipe: { title: "#{type} bowl", instructions: "Cook",
+      { meal_type: type, recipe: { title: "#{type} bowl", steps: [ "Cook" ],
         ingredients: [ { name: "rice", quantity: 50, unit: "g" } ] } }
     end
     { "choices" => [ { "finish_reason" => finish_reason, "message" => { "content" => meals.to_json } } ] }

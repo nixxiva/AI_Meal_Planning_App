@@ -5,7 +5,7 @@ class Api::V1::MealPlanRecipesController < ApplicationController
 
   # POST /api/v1/users/:user_id/meal_plans/:meal_plan_id/meal_plan_recipes
   def create
-    recipe = Recipe.find_by(id: params[:meal_plan_recipe][:recipe_id])
+    recipe = @user.recipes.find_by(id: params[:meal_plan_recipe][:recipe_id])
 
     if recipe.nil?
       render json: { status: "error", message: "Recipe not found" }, status: :not_found

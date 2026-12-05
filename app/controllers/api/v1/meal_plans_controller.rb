@@ -1,12 +1,10 @@
 class Api::V1::MealPlansController < ApplicationController
-  PLAN_JSON = {
+  PLAN_ASSOCIATIONS = { meal_plan_recipes: { recipe: RecipePhotoSerializer::RECIPE_ASSOCIATIONS } }.freeze
+
+  MEAL_JSON = {
     include: {
-      meal_plan_recipes: {
-        include: {
-          recipe: {
-            include: { recipe_ingredients: { except: :nutrition_measure, include: :ingredient } }
-          }
-        }
+      recipe: {
+        include: { recipe_ingredients: { except: :nutrition_measure, include: :ingredient } }
       }
     }
   }.freeze
@@ -16,8 +14,8 @@ class Api::V1::MealPlansController < ApplicationController
 
   # GET /api/v1/users/:user_id/meal_plans
   def index
-    meal_plans = @user.meal_plans.includes(meal_plan_recipes: { recipe: { recipe_ingredients: :ingredient } })
-    render json: meal_plans.as_json(PLAN_JSON)
+    meal_plans = @user.meal_plans.includes(PLAN_ASSOCIATIONS)
+    render json: meal_plans.map { |meal_plan| plan_json(meal_plan) }
   end
 
   # POST /api/v1/users/:user_id/meal_plans
@@ -25,7 +23,7 @@ class Api::V1::MealPlansController < ApplicationController
     meal_plan = @user.meal_plans.build(meal_plan_params)
 
     if meal_plan.save
-      render json: { message: "Meal plan created successfully", data: meal_plan.as_json(PLAN_JSON) }, status: :ok
+      render json: { message: "Meal plan created successfully", data: plan_json(meal_plan) }, status: :ok
     else
       render json: { errors: meal_plan.errors.full_messages }, status: :unprocessable_entity
     end
@@ -33,10 +31,10 @@ class Api::V1::MealPlansController < ApplicationController
 
   # GET /api/v1/users/:user_id/meal_plans/:id
   def show
-    meal_plan = @user.meal_plans.find_by(id: params[:id])
+    meal_plan = @user.meal_plans.includes(PLAN_ASSOCIATIONS).find_by(id: params[:id])
 
     if meal_plan
-      render json: { status: "success", data: meal_plan.as_json(PLAN_JSON) }, status: :ok
+      render json: { status: "success", data: plan_with_pantry_json(meal_plan) }, status: :ok
     else
       render json: { error: "Meal plan doesn't exist" }, status: :not_found
     end
@@ -57,7 +55,8 @@ class Api::V1::MealPlansController < ApplicationController
   # POST /api/v1/users/:user_id/meal_plans/generate
   def generate
     meal_plan = MealPlanGeneratorService.new(@user).generate_1_day_plan
-    render json: meal_plan_json(meal_plan)
+    ActiveRecord::Associations::Preloader.new(records: [ meal_plan ], associations: PLAN_ASSOCIATIONS).call
+    render json: plan_with_pantry_json(meal_plan, generated: true)
   rescue StandardError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -68,29 +67,41 @@ class Api::V1::MealPlansController < ApplicationController
     params.require(:meal_plan).permit(:start_date, :end_date)
   end
 
-  def meal_plan_json(meal_plan)
-    pantry_names = @user.pantry_items.pluck(:name).map { |name| name.to_s.strip.downcase }
-    restrictions = {
-      allergies: @user.allergies.pluck(:allergy_name),
-      disliked_ingredients: @user.disliked_ingredients.pluck(:ingredient_name),
-      dietary_preferences: @user.dietary_preferences.pluck(:pref_name)
-    }
-    suggestions = {}
-    suggestion_service = RecipeSuggestionService.new
-    meal_plan.as_json(PLAN_JSON).tap do |json|
-      json["meal_plan_recipes"].each do |mpr|
-        mpr["recipe"]["recipe_ingredients"].each do |ri|
-          ing_name = ri["ingredient"]["ingredient_name"].strip.downcase
-          ri["from_pantry"] = pantry_names.include?(ing_name)
-          ri["substitute"] = if ri["from_pantry"]
-            nil
-          else
-            suggestions.fetch(ing_name) do
-              suggestions[ing_name] = suggestion_service.suggest_substitute(ing_name, **restrictions)
-            end
-          end
+  def plan_json(meal_plan)
+    meals = meal_plan.meal_plan_recipes.map do |meal|
+      recipe = meal.recipe
+      if recipe.user_id == @user.id
+        meal.as_json(MEAL_JSON).tap do |json|
+          json.fetch("recipe")["photo"] = RecipePhotoSerializer.new(recipe, viewer: @user).as_json
         end
+      else
+        { "id" => meal.id, "meal_type" => meal.meal_type, "recipe" => nil, "recipe_unavailable" => true }
       end
     end
+    meal_plan.as_json.merge("meal_plan_recipes" => meals)
+  end
+
+  def plan_with_pantry_json(meal_plan, generated: false)
+    pantry_items = @user.pantry_items.pluck(:name, :quantity, :unit)
+    pantry_names = pantry_items.map { |name, *| name.to_s.strip.downcase }.to_set if generated
+    json = plan_json(meal_plan)
+    meals = json.fetch("meal_plan_recipes").select { |meal| meal["recipe"] }
+    MealPlanPantryEstimate.new(pantry_items: pantry_items).annotate!(meals)
+
+    meals.each do |meal|
+      recipe = meal.fetch("recipe")
+      recipe.fetch("recipe_ingredients").each do |row|
+        preview = row["pantry_preview"]
+        if preview&.fetch("status") == "short"
+          preview["can_request_swap"] = true
+        end
+        next unless generated
+
+        name = row.dig("ingredient", "ingredient_name").to_s.strip.downcase
+        row["from_pantry"] = pantry_names.include?(name)
+        row["substitute"] = nil
+      end
+    end
+    json
   end
 end
