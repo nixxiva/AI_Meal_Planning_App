@@ -34,7 +34,9 @@ With generation disabled, verify that Rails can upload, read, and delete a synth
 
 Set `SOLID_QUEUE_IN_PUMA=1` to start Solid Queue with the Rails web service when photos are enabled. The Docker entrypoint prepares the database before starting Puma. Use `bin/jobs start` only for a deployment with a separate worker.
 
-To enable the pilot, set `MEAL_PHOTO_QUEUE_ENABLED=1` and a positive `MEAL_PHOTO_PILOT_MAX_ATTEMPTS`. Use `3` for a fresh three-photo pilot. This cap counts reserved attempts across the deployment, including failures. It stays in effect across restarts.
+Deploy the daily budget migration with `MEAL_PHOTO_QUEUE_ENABLED=0`. Earlier workers use the original lifetime counter. The migration counts previously spent attempts against the day it runs, in UTC.
+
+To enable the pilot on the new revision, set `MEAL_PHOTO_QUEUE_ENABLED=1` and `MEAL_PHOTO_PILOT_MAX_ATTEMPTS=3`. The first plan to reserve photos after saving gets the day's allowance across all accounts. Later plans can still save all three meals. The cap counts up to three reserved photo attempts, including failures, and persists through restarts. The next window begins at midnight UTC, which is 8 a.m. in the Philippines. Pending photos from the previous window expire without making a provider request.
 
 Keep the Cloudflare account on Workers Free for the no-charge pilot. Recipe text and photos share that account's [Workers AI allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/). The meal plan stays saved when a photo fails or the allowance runs out. Render Free clears [local files on idle spin-down and restart](https://render.com/docs/free#local-files-lost-on-redeploy), so use the durable bucket before enabling hosted photos.
 

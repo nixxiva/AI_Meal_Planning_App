@@ -146,6 +146,39 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     assert_equal({ "breakfast" => "unavailable", "lunch" => "unavailable", "dinner" => "unavailable" }, photo_statuses(generated))
   end
 
+  test "only one plan gets photos each UTC day across accounts and old pending jobs cannot spend the new budget" do
+    with_photo_settings(roster: @other_user.id) do
+      Time.use_zone("Asia/Manila") do
+        travel_to Time.utc(2026, 12, 12, 23, 58)
+        generate_plan
+        assert_response :ok
+        first = @owner.meal_plans.find(response.parsed_body.fetch("id"))
+        old_photos = RecipePhoto.where(recipe: first.recipes).order(:id).to_a
+        assert_equal 3, old_photos.size
+        assert old_photos.first.reserve_dispatch!
+
+        assert_no_difference "RecipePhoto.count" do
+          generate_plan(user: @other_user)
+        end
+        assert_response :ok
+        second = @other_user.meal_plans.find(response.parsed_body.fetch("id"))
+        assert_equal 3, second.recipes.count
+        assert_equal %w[unavailable unavailable unavailable], photo_statuses(response.parsed_body).values
+
+        travel_to Time.utc(2026, 12, 13, 0, 0)
+        generate_plan(user: @other_user)
+        assert_response :ok
+        tomorrow = @other_user.meal_plans.find(response.parsed_body.fetch("id"))
+        next_photos = RecipePhoto.where(recipe: tomorrow.recipes).order(:id).to_a
+        assert_equal 3, next_photos.size
+        assert_not old_photos.second.reserve_dispatch!
+        assert_equal [ true, true, true ], next_photos.map(&:reserve_dispatch!)
+        assert_not next_photos.first.reserve_dispatch!
+        assert_equal 3, RecipePhoto::PilotBudget.find(1).attempts
+      end
+    end
+  end
+
   test "a ready photo returns private bytes to its recipe owner" do
     publish_photo(recipe_snapshot: { "title" => @recipe.title, "ingredients" => [ [ "rice", "100", "g" ] ] })
 
@@ -243,7 +276,7 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     ENV.update(settings.keys.index_with { |key| previous[key] })
   end
 
-  def generate_plan
+  def generate_plan(user: @owner)
     meals = %w[breakfast lunch dinner].map do |meal_type|
       { "meal_type" => meal_type, "recipe" => { "title" => "Generated #{meal_type}", "steps" => [ "Cook the rice." ],
         "ingredients" => [ { "name" => "regular unenriched long-grain white rice cooked without salt", "quantity" => 100, "unit" => "g" } ] } }
@@ -251,7 +284,7 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     provider = Minitest::Mock.new
     provider.expect(:generate_meal_plan, meals, [ String ], require_complete: true)
     OpenaiService.stub(:new, provider) do
-      post "#{@plan_path}/generate", headers: auth_headers(@owner), as: :json
+      post "/api/v1/users/#{user.id}/meal_plans/generate", headers: auth_headers(user), as: :json
     end
     provider.verify
   end

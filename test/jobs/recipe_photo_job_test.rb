@@ -302,6 +302,7 @@ class RecipePhotoJobTest < ActiveJob::TestCase
 
   def create_photo(snapshot: nil)
     recipe = @user.recipes.create!(title: "Breakfast bowl", instructions: "Cook and serve.")
+    RecipePhoto::PilotBudget.claim!([ recipe.id ]) if snapshot.nil? && RecipePhoto.enabled?
     RecipePhoto.create!(recipe: recipe, recipe_snapshot: snapshot)
   end
 

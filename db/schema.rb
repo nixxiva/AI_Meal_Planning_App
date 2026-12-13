@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -157,6 +157,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
 
   create_table "recipe_photo_pilot_budgets", force: :cascade do |t|
     t.integer "attempts", default: 0, null: false
+    t.date "window_on"
+    t.bigint "recipe_ids", default: [], null: false, array: true
     t.check_constraint "id = 1 AND attempts >= 0", name: "recipe_photo_pilot_budget_singleton"
   end
 
