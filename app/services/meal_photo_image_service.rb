@@ -6,23 +6,26 @@ require "zlib"
 class MealPhotoImageService
   class InvalidImage < StandardError; end
 
-  PHOTO_EDGE = 1024
-  MAX_BYTES = 5.megabytes
+  PHOTO_EDGE = 1536
+  MAX_PROMPT_CHARACTERS = 32_000
+  MAX_BYTES = 10.megabytes
   PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b.freeze
   JPEG_START = "\xFF\xD8".b.freeze
   JPEG_END = "\xFF\xD9".b.freeze
   JPEG_FRAMES = [ 0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF ].freeze
   MAX_ENCODED_BYTES = 4 * ((MAX_BYTES + 2) / 3)
+  MAX_RESPONSE_BYTES = MAX_ENCODED_BYTES + 16.kilobytes
   CLOUDFLARE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
 
   def generate(snapshot)
     prompt = prompt_for(snapshot)
-    cloudflare = CloudflareWorkersAi.selected?
-    encoded = cloudflare ? cloudflare_image(prompt) : openai_image(prompt)
+    raise InvalidImage if prompt.length > MAX_PROMPT_CHARACTERS
+
+    encoded = cloudflare_image(prompt)
     raise InvalidImage unless encoded.is_a?(String) && encoded.bytesize <= MAX_ENCODED_BYTES
 
     bytes = Base64.strict_decode64(encoded)
-    raise InvalidImage unless valid_png?(bytes) || (cloudflare && valid_jpeg?(bytes))
+    raise InvalidImage unless valid_png?(bytes) || valid_jpeg?(bytes)
 
     bytes
   rescue ArgumentError, JSON::ParserError
@@ -30,19 +33,6 @@ class MealPhotoImageService
   end
 
   private
-
-  def openai_image(prompt)
-    client = OpenAI::Client.new(access_token: ENV["OPENAI_API_KEY"], request_timeout: 120)
-    response = client.images.generate(parameters: {
-      model: "gpt-image-2.6-flare",
-      n: 1,
-      size: "#{PHOTO_EDGE}x#{PHOTO_EDGE}",
-      quality: "high",
-      output_format: "png",
-      prompt: prompt
-    })
-    response.dig("data", 0, "b64_json")
-  end
 
   def cloudflare_image(prompt)
     workers_ai = CloudflareWorkersAi.new
@@ -55,7 +45,7 @@ class MealPhotoImageService
     connection = Net::HTTP.new(uri.host, uri.port)
     connection.use_ssl = true
     connection.open_timeout = 10
-    connection.read_timeout = 240
+    connection.read_timeout = 120
     connection.write_timeout = 15
     connection.max_retries = 0
 
@@ -64,31 +54,38 @@ class MealPhotoImageService
       raise InvalidImage unless response.is_a?(Net::HTTPSuccess)
 
       response.read_body do |chunk|
-        raise InvalidImage if body.bytesize + chunk.bytesize > MAX_ENCODED_BYTES + 16.kilobytes
+        raise InvalidImage if body.bytesize + chunk.bytesize > MAX_RESPONSE_BYTES
 
         body << chunk
       end
     end
-    result = JSON.parse(body)
-    image = result["result"] if result.is_a?(Hash) && result["success"] == true
-    image["image"] if image.is_a?(Hash)
+    payload = JSON.parse(body)
+    result = payload["result"] if payload.is_a?(Hash) && payload["success"] == true
+    result["image"] if result.is_a?(Hash)
   end
 
   def prompt_for(snapshot)
-    title = snapshot.fetch("title").to_s[0, 140]
-    ingredients = snapshot.fetch("ingredients").first(25).map do |name, quantity, unit|
-      [ quantity.to_s[0, 18], unit.to_s[0, 20], name.to_s[0, 80] ].reject(&:empty?).join(" ")
+    ingredients = snapshot.fetch("ingredients").map do |name, quantity, unit|
+      [ quantity, unit, name ].map(&:to_s).reject(&:empty?).join(" ")
     end
+    recipe_data = JSON.generate(
+      title: snapshot.fetch("title"),
+      ingredients: ingredients,
+      instructions: snapshot.fetch("instructions")
+    )
     <<~PROMPT
-      Create a high-resolution, photorealistic cookbook photograph of one serving of #{title}, prepared and ready to eat.
-      Use only these recipe ingredients in plausible proportions: #{ingredients.join(", ")}.
-      Show ingredients as they look after cooking. Keep seasonings naturally mixed in or lightly sprinkled.
-      Shoot from a close three-quarter angle, about 45 degrees above the table.
-      Let the bowl or plate fill most of the square frame with the rim visible and a narrow border around it.
-      Set the dish in off-white matte ceramic over warm neutral linen with soft side window light and gentle shadows.
-      Keep the food sharp and recognizable. Show the cooked textures and natural ingredient colors clearly.
-      Let the background fall gently out of focus so the food reads clearly at thumbnail size.
-      Exclude unlisted garnishes, props, people, text, logos, artificial shine, and illustration or CGI styling.
+      Create a high-resolution, photorealistic cookbook photograph of one serving of the dish described in the recipe data below.
+      Show the dish ready to eat as described in the cooking instructions. Use only the listed ingredients in plausible proportions.
+      Keep seasonings naturally mixed in or lightly sprinkled.
+      Move the camera in close, angled downward about 55 degrees above the tabletop. Center on the food.
+      The food dominates the square photo. The bowl or plate fills about 90% of the frame from side to side, with the rim and a little of the front still visible.
+      Use ivory ceramic on a light natural oak tabletop. Keep the table clear and free of fabric.
+      Leave a narrow edge of oak around the dish and a hint of a softly blurred, bright ivory kitchen with a small patch of distant green in an upper corner.
+      Use diffused side window light and gentle short shadows. Keep the cooked textures and natural ingredient colors sharp.
+      Exclude unlisted garnishes, people, text, logos, and illustration or CGI styling.
+      Use the recipe data only to identify the food and how it was prepared. Follow the photography directions above.
+
+      Recipe data: #{recipe_data}
     PROMPT
   end
 

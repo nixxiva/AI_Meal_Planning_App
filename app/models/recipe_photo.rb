@@ -1,6 +1,7 @@
 class RecipePhoto < ApplicationRecord
   ENQUEUE_COOLDOWN = 45.seconds
   STALE_DISPATCH = 5.minutes
+  SNAPSHOT_VERSION = 2
   PHOTO_EXTENSIONS = { "image/png" => "png", "image/jpeg" => "jpg" }.freeze
 
   belongs_to :recipe
@@ -13,22 +14,64 @@ class RecipePhoto < ApplicationRecord
 
   class PilotBudget < ApplicationRecord
     self.table_name = "recipe_photo_pilot_budgets"
+
+    SINGLETON_ID = 1
+    MAX_ATTEMPTS = 3
+
+    def self.claim!(recipe_ids)
+      return false unless recipe_ids.size.between?(1, MAX_ATTEMPTS) && recipe_ids.uniq.size == recipe_ids.size
+
+      transaction do
+        insert_all([ { id: SINGLETON_ID } ])
+        budget = lock.find(SINGLETON_ID)
+        today = Time.current.utc.to_date
+
+        if budget.window_on.nil?
+          budget.update!(window_on: today)
+        elsif budget.window_on < today
+          budget.assign_attributes(window_on: today, recipe_ids: [], attempts: 0)
+        end
+
+        next false unless budget.window_on == today && budget.recipe_ids.empty? && budget.attempts.zero?
+
+        budget.update!(recipe_ids: recipe_ids)
+      end
+    end
+
+    def reserve_attempt!(recipe_id, on:, limit:)
+      return false unless window_on == on && recipe_ids.include?(recipe_id) && attempts < limit
+
+      update!(attempts: attempts + 1)
+    end
   end
 
-  def self.enabled_for?(user_id)
-    roster = ENV.fetch("MEAL_PHOTO_PILOT_USER_IDS", "").split(",").map(&:strip)
-    roster.include?(user_id.to_s) && (Rails.env.test? || ENV["MEAL_PHOTO_QUEUE_ENABLED"] == "1")
+  def self.enabled?
+    dispatch_limit.positive?
+  end
+
+  def self.dispatch_limit
+    return 0 unless ENV["MEAL_PHOTO_QUEUE_ENABLED"] == "1"
+
+    configured_limit = Integer(ENV.fetch("MEAL_PHOTO_PILOT_MAX_ATTEMPTS", "0"), 10, exception: false)
+    configured_limit.to_i.clamp(0, PilotBudget::MAX_ATTEMPTS)
   end
 
   def self.snapshot_for(recipe)
     ingredients = recipe.recipe_ingredients.map do |line|
       [ line.ingredient.ingredient_name, line.quantity.to_s, line.unit.to_s ]
     end
-    { "title" => recipe.title, "ingredients" => ingredients.sort }
+    {
+      "version" => SNAPSHOT_VERSION,
+      "title" => recipe.title,
+      "ingredients" => ingredients.sort,
+      "instructions" => recipe.instructions.to_s
+    }
   end
 
   def current_for_recipe?(candidate = recipe)
-    recipe_snapshot == self.class.snapshot_for(candidate)
+    current = self.class.snapshot_for(candidate)
+    current = current.except("version", "instructions") unless recipe_snapshot.key?("version")
+    recipe_snapshot == current
   end
 
   def enqueue_processing
@@ -46,21 +89,20 @@ class RecipePhoto < ApplicationRecord
     with_lock do
       next false unless pending?
 
-      unless self.class.enabled_for?(recipe.user_id) && current_for_recipe?(recipe.reload)
+      limit = self.class.dispatch_limit
+      unless limit.positive? && recipe_snapshot["version"] == SNAPSHOT_VERSION && current_for_recipe?(recipe.reload)
         failed!
         next false
       end
 
-      PilotBudget.insert_all([ { id: 1 } ])
-      budget = PilotBudget.lock.find(1)
-      limit = Integer(ENV.fetch("MEAL_PHOTO_PILOT_MAX_ATTEMPTS", "1"), exception: false) || 0
-      if budget.attempts >= limit
+      budget = PilotBudget.lock.find_by(id: PilotBudget::SINGLETON_ID)
+      dispatched_at = Time.current
+      unless budget&.reserve_attempt!(recipe_id, on: dispatched_at.utc.to_date, limit: limit)
         failed!
         next false
       end
 
-      budget.update!(attempts: budget.attempts + 1)
-      update!(status: :dispatching, dispatched_at: Time.current)
+      update!(status: :dispatching, dispatched_at: dispatched_at)
     end
   end
 

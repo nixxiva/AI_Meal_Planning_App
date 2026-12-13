@@ -18,7 +18,29 @@ Set these values on the Rails service. Keep keys in the hosting secret store.
 
 Leave `RAILS_MASTER_KEY` unset for the hosted pilot. Rails boots with the environment settings above.
 
-Keep recipe photo generation disabled for the initial hosted pilot. It needs separate worker setup and storage that survives restarts. Development continues to capture mail under `tmp/mail` and Rails tests use the test mailer.
+Keep recipe photo generation disabled until the worker and durable storage are ready. Development continues to capture mail under `tmp/mail` and Rails tests use the test mailer.
+
+### Recipe photos
+
+New generated plans can queue one 1536 × 1536 FLUX.2 Klein 4B photo per meal. The photo job uses the saved recipe and the existing Workers AI credentials.
+
+Set `MEAL_PHOTO_BUCKET` and `AWS_REGION` for a private S3-compatible bucket. Set `MEAL_PHOTO_S3_ENDPOINT` for a custom endpoint. Static S3 credentials use `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
+For a shared Supabase project, use [S3 session authentication](https://supabase.com/docs/guides/storage/s3/authentication). Create a dedicated Supabase Auth user for Rails. Restrict its storage permissions to reading, inserting, and deleting under `recipe-photos/` in the Mealiably bucket. Check which permissions the user inherits from existing project policies before connecting Rails.
+
+Set `MEAL_PHOTO_S3_AUTH=supabase_session` and use the project's HTTPS S3 endpoint from Supabase Storage settings. Set `MEAL_PHOTO_SUPABASE_EMAIL` and `MEAL_PHOTO_SUPABASE_PASSWORD` for the dedicated user. Set `MEAL_PHOTO_SUPABASE_ANON_KEY` to the project's legacy public `anon` key. Store these values on the Rails service. Rails signs in on the first storage request and renews the session automatically.
+
+With generation disabled, verify that Rails can upload, read, and delete a synthetic photo in the configured bucket. Check that an anonymous request cannot read the photo.
+
+Set `SOLID_QUEUE_IN_PUMA=1` to start Solid Queue with the Rails web service when photos are enabled. The Docker entrypoint prepares the database before starting Puma. Use `bin/jobs start` only for a deployment with a separate worker.
+
+Deploy the daily budget migration with `MEAL_PHOTO_QUEUE_ENABLED=0`. Earlier workers use the original lifetime counter. The migration counts previously spent attempts against the day it runs, in UTC.
+
+To enable the pilot on the new revision, set `MEAL_PHOTO_QUEUE_ENABLED=1` and `MEAL_PHOTO_PILOT_MAX_ATTEMPTS=3`. The first plan to reserve photos after saving gets the day's allowance across all accounts. Later plans can still save all three meals. The cap counts up to three reserved photo attempts, including failures, and persists through restarts. The next window begins at midnight UTC, which is 8 a.m. in the Philippines. Pending photos from the previous window expire without making a provider request.
+
+Keep the Cloudflare account on Workers Free for the no-charge pilot. Recipe text and photos share that account's [Workers AI allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/). The meal plan stays saved when a photo fails or the allowance runs out. Render Free clears [local files on idle spin-down and restart](https://render.com/docs/free#local-files-lost-on-redeploy), so use the durable bucket before enabling hosted photos.
+
+For the first hosted check, generate one day and reopen it from Saved Plans. Confirm all three photos load for the owner before and after restarting the service. Set `MEAL_PHOTO_QUEUE_ENABLED=0` to stop generation. Previously saved photos remain readable when their stored files are available.
 
 ## Render startup
 

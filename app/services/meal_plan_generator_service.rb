@@ -104,9 +104,10 @@ class MealPlanGeneratorService
       end
     end
 
+    schedule_photos = RecipePhoto.enabled?
     MealPlan.transaction do
       meal_plan = @user.meal_plans.create!(start_date: Date.today, end_date: Date.today)
-      meal_plan_data.each_with_index do |meal, index|
+      recipes = meal_plan_data.map.with_index do |meal, index|
         recipe_data = meal["recipe"]
         instructions = recipe_data.fetch("steps").map.with_index(1) { |step, number| "#{number}. #{step.strip}" }.join("\n")
         recipe = @user.recipes.create!(title: recipe_data["title"], instructions: instructions)
@@ -117,9 +118,24 @@ class MealPlanGeneratorService
         end
         meal_type = meal["meal_type"].downcase
         MealPlanRecipe.create!(meal_plan: meal_plan, recipe: recipe, meal_type: meal_type)
-        RecipePhoto.create!(recipe: recipe) if meal_type == "breakfast" && RecipePhoto.enabled_for?(@user.id)
+        recipe
       end
+      schedule_photos_after_commit(recipes) if schedule_photos
       meal_plan
+    end
+  end
+
+  def schedule_photos_after_commit(recipes)
+    ActiveRecord.after_all_transactions_commit do
+      next unless RecipePhoto::PilotBudget.claim!(recipes.map(&:id))
+
+      recipes.each do |recipe|
+        RecipePhoto.create_or_find_by!(recipe: recipe)
+      rescue StandardError => error
+        Rails.logger.warn("Could not schedule photo for recipe #{recipe.id} (#{error.class})")
+      end
+    rescue StandardError => error
+      Rails.logger.warn("Could not claim recipe photo budget (#{error.class})")
     end
   end
 
