@@ -1,6 +1,7 @@
 class RecipePhoto < ApplicationRecord
   ENQUEUE_COOLDOWN = 45.seconds
   STALE_DISPATCH = 5.minutes
+  SNAPSHOT_VERSION = 2
   PHOTO_EXTENSIONS = { "image/png" => "png", "image/jpeg" => "jpg" }.freeze
 
   belongs_to :recipe
@@ -15,20 +16,32 @@ class RecipePhoto < ApplicationRecord
     self.table_name = "recipe_photo_pilot_budgets"
   end
 
-  def self.enabled_for?(user_id)
-    roster = ENV.fetch("MEAL_PHOTO_PILOT_USER_IDS", "").split(",").map(&:strip)
-    roster.include?(user_id.to_s) && (Rails.env.test? || ENV["MEAL_PHOTO_QUEUE_ENABLED"] == "1")
+  def self.enabled?
+    dispatch_limit.positive?
+  end
+
+  def self.dispatch_limit
+    return 0 unless ENV["MEAL_PHOTO_QUEUE_ENABLED"] == "1"
+
+    Integer(ENV.fetch("MEAL_PHOTO_PILOT_MAX_ATTEMPTS", "0"), 10, exception: false) || 0
   end
 
   def self.snapshot_for(recipe)
     ingredients = recipe.recipe_ingredients.map do |line|
       [ line.ingredient.ingredient_name, line.quantity.to_s, line.unit.to_s ]
     end
-    { "title" => recipe.title, "ingredients" => ingredients.sort }
+    {
+      "version" => SNAPSHOT_VERSION,
+      "title" => recipe.title,
+      "ingredients" => ingredients.sort,
+      "instructions" => recipe.instructions.to_s
+    }
   end
 
   def current_for_recipe?(candidate = recipe)
-    recipe_snapshot == self.class.snapshot_for(candidate)
+    current = self.class.snapshot_for(candidate)
+    current = current.except("version", "instructions") unless recipe_snapshot.key?("version")
+    recipe_snapshot == current
   end
 
   def enqueue_processing
@@ -46,14 +59,14 @@ class RecipePhoto < ApplicationRecord
     with_lock do
       next false unless pending?
 
-      unless self.class.enabled_for?(recipe.user_id) && current_for_recipe?(recipe.reload)
+      limit = self.class.dispatch_limit
+      unless limit.positive? && recipe_snapshot["version"] == SNAPSHOT_VERSION && current_for_recipe?(recipe.reload)
         failed!
         next false
       end
 
       PilotBudget.insert_all([ { id: 1 } ])
       budget = PilotBudget.lock.find(1)
-      limit = Integer(ENV.fetch("MEAL_PHOTO_PILOT_MAX_ATTEMPTS", "1"), exception: false) || 0
       if budget.attempts >= limit
         failed!
         next false

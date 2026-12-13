@@ -104,6 +104,7 @@ class MealPlanGeneratorService
       end
     end
 
+    schedule_photos = RecipePhoto.enabled?
     MealPlan.transaction do
       meal_plan = @user.meal_plans.create!(start_date: Date.today, end_date: Date.today)
       meal_plan_data.each_with_index do |meal, index|
@@ -117,9 +118,17 @@ class MealPlanGeneratorService
         end
         meal_type = meal["meal_type"].downcase
         MealPlanRecipe.create!(meal_plan: meal_plan, recipe: recipe, meal_type: meal_type)
-        RecipePhoto.create!(recipe: recipe) if meal_type == "breakfast" && RecipePhoto.enabled_for?(@user.id)
+        schedule_photo_after_commit(recipe) if schedule_photos
       end
       meal_plan
+    end
+  end
+
+  def schedule_photo_after_commit(recipe)
+    ActiveRecord.after_all_transactions_commit do
+      RecipePhoto.create_or_find_by!(recipe: recipe)
+    rescue StandardError => error
+      Rails.logger.warn("Could not schedule photo for recipe #{recipe.id} (#{error.class})")
     end
   end
 

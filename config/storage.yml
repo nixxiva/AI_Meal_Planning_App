@@ -6,9 +6,13 @@ local:
   service: Disk
   root: <%= Rails.root.join("storage") %>
 
+<% photo_s3_auth = ENV["MEAL_PHOTO_S3_AUTH"].presence %>
+<% if photo_s3_auth && (photo_s3_auth != "supabase_session" || ENV["MEAL_PHOTO_BUCKET"].blank?) %>
+<% raise ArgumentError, "MEAL_PHOTO_S3_AUTH must be supabase_session with MEAL_PHOTO_BUCKET set" %>
+<% end %>
 <% if ENV["MEAL_PHOTO_BUCKET"].present? %>
 meal_photo_bucket:
-  service: S3
+  service: <%= photo_s3_auth ? "SupabasePhoto" : "S3" %>
   bucket: <%= ENV.fetch("MEAL_PHOTO_BUCKET").inspect %>
   region: <%= ENV.fetch("AWS_REGION", "us-east-1").inspect %>
 <% if ENV["MEAL_PHOTO_S3_ENDPOINT"].present? %>

@@ -34,6 +34,8 @@ class Api::V1::RecipesController < ApplicationController
 
     bytes = image.open { |file| file.read }
     send_data bytes, type: image.content_type, filename: image.filename.to_s, disposition: "inline"
+  rescue SupabasePhotoCredentials::Unavailable
+    head :service_unavailable
   rescue ActiveStorage::FileNotFoundError, ActiveStorage::IntegrityError
     head :not_found
   end

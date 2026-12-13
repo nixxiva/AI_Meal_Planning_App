@@ -1,6 +1,7 @@
 require "test_helper"
 require "base64"
 require "minitest/mock"
+require "zlib"
 
 class RecipePhotoApiTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
@@ -22,6 +23,7 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
+    Array(@generated_photo_blobs).each { |blob| blob.service.delete(blob.key) }
     @stored_blob&.service&.delete(@stored_blob.key)
   end
 
@@ -58,8 +60,94 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     assert_equal({ "status" => "failed" }, recipe.fetch("photo"))
   end
 
+  test "all three generated meals get a photo without a pilot roster and reopen with their saved images" do
+    with_photo_settings(roster: @other_user.id) do
+      generate_plan
+
+      assert_response :ok
+      generated = response.parsed_body
+      assert_equal({ "breakfast" => "pending", "lunch" => "pending", "dinner" => "pending" }, photo_statuses(generated))
+      plan = @owner.meal_plans.find(generated.fetch("id"))
+      photos = RecipePhoto.where(recipe: plan.recipes).order(:id).to_a
+      assert_equal 3, photos.length
+
+      images = %w[breakfast lunch dinner].each_with_index.to_h do |meal_type, index|
+        [ "Generated #{meal_type}", square_photo(index + 1) ]
+      end
+      requests = []
+      cloudflare_response = lambda do |prompt|
+        recipe_data = JSON.parse(prompt.split("\n\nRecipe data: ", 2).last)
+        title = recipe_data.fetch("title")
+        requests << title
+        Base64.strict_encode64(images.fetch(title))
+      end
+      service = MealPhotoImageService.new
+
+      MealPhotoImageService.stub(:new, service) do
+        begin
+          service.stub(:cloudflare_image, cloudflare_response) do
+            photos.each { |photo| GenerateRecipePhotoJob.perform_now(photo.id) }
+            GenerateRecipePhotoJob.perform_now(photos.first.id)
+          end
+
+          get "#{@plan_path}/#{plan.id}", headers: auth_headers(@owner)
+          assert_response :ok
+          saved = response.parsed_body.fetch("data")
+          assert_equal({ "breakfast" => "ready", "lunch" => "ready", "dinner" => "ready" }, photo_statuses(saved))
+          saved.fetch("meal_plan_recipes").each do |meal|
+            recipe = meal.fetch("recipe")
+            path = recipe.fetch("photo").fetch("url")
+            assert_equal "/api/v1/recipes/#{recipe.fetch('id')}/photo", path
+            get path, headers: auth_headers(@owner)
+            assert_response :ok
+            assert_equal images.fetch("Generated #{meal.fetch('meal_type')}"), response.body.b
+          end
+        ensure
+          @generated_photo_blobs = photos.filter_map { |photo| photo.reload.image.blob }
+        end
+      end
+
+      assert_equal [ "Generated breakfast", "Generated dinner", "Generated lunch" ], requests.sort
+      assert_equal photos.map(&:id), RecipePhoto.where(recipe: plan.recipes).order(:id).ids
+      assert_nil @recipe.reload.recipe_photo
+    end
+  end
+
+  test "a photo setup failure leaves all three meals saved and the other photos pending" do
+    reject_breakfast_photo = lambda do |photo|
+      raise ActiveRecord::RecordInvalid.new(photo) if photo.recipe.title == "Generated breakfast"
+    end
+    RecipePhoto.set_callback(:create, :before, reject_breakfast_photo)
+
+    with_photo_settings(roster: @owner.id) { generate_plan }
+
+    assert_response :ok
+    generated = response.parsed_body
+    plan = @owner.meal_plans.find(generated.fetch("id"))
+    assert_equal 3, plan.recipes.count
+    expected = { "breakfast" => "unavailable", "lunch" => "pending", "dinner" => "pending" }
+    assert_equal expected, photo_statuses(generated)
+
+    get "#{@plan_path}/#{plan.id}", headers: auth_headers(@owner)
+    assert_response :ok
+    assert_equal expected, photo_statuses(response.parsed_body.fetch("data"))
+  ensure
+    RecipePhoto.skip_callback(:create, :before, reject_breakfast_photo)
+  end
+
+  test "generation saves the day without queuing photos when the photo queue is disabled" do
+    assert_no_difference "RecipePhoto.count" do
+      with_photo_settings(roster: @owner.id, queue_enabled: "0") { generate_plan }
+    end
+
+    assert_response :ok
+    generated = response.parsed_body
+    assert_equal 3, @owner.meal_plans.find(generated.fetch("id")).recipes.count
+    assert_equal({ "breakfast" => "unavailable", "lunch" => "unavailable", "dinner" => "unavailable" }, photo_statuses(generated))
+  end
+
   test "a ready photo returns private bytes to its recipe owner" do
-    publish_photo
+    publish_photo(recipe_snapshot: { "title" => @recipe.title, "ingredients" => [ [ "rice", "100", "g" ] ] })
 
     get @recipe_path, headers: auth_headers(@owner)
     assert_response :ok
@@ -71,6 +159,20 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     assert_equal IMAGE, response.body.b
     assert_includes response.headers.fetch("Cache-Control"), "private"
     assert_includes response.headers.fetch("Cache-Control"), "no-store"
+  end
+
+  test "a temporary storage authentication failure leaves the saved photo available for a later request" do
+    publish_photo
+    outage = ->(*) { raise SupabasePhotoCredentials::Unavailable, "Simulated storage outage" }
+
+    @stored_blob.service.stub(:open, outage) do
+      get @photo_path, headers: auth_headers(@owner)
+      assert_response :service_unavailable
+    end
+
+    get @photo_path, headers: auth_headers(@owner)
+    assert_response :ok
+    assert_equal IMAGE, response.body.b
   end
 
   test "a foreign linked recipe slot hides its recipe and photo while preserving the link" do
@@ -107,7 +209,56 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     assert_equal({ "status" => "unavailable" }, response.parsed_body.dig("data", "recipe", "photo"))
   end
 
+  test "a preparation edit hides a ready photo" do
+    publish_photo
+    @recipe.update!(instructions: "Toast the rice before simmering.")
+
+    get @recipe_path, headers: auth_headers(@owner)
+    assert_response :ok
+    assert_equal({ "status" => "unavailable" }, response.parsed_body.dig("data", "recipe", "photo"))
+
+    get @photo_path, headers: auth_headers(@owner)
+    assert_response :not_found
+  end
+
   private
+
+  def square_photo(gray)
+    edge = 1536
+    row = "\0".b + [ gray ].pack("C") * edge
+    chunks = [ [ "IHDR", [ edge, edge, 8, 0, 0, 0, 0 ].pack("N2C5") ],
+      [ "IDAT", Zlib.deflate(row * edge) ], [ "IEND", "".b ] ]
+    MealPhotoImageService::PNG_SIGNATURE + chunks.map do |type, data|
+      [ data.bytesize ].pack("N") + type + data + [ Zlib.crc32(type + data) ].pack("N")
+    end.join
+  end
+
+  def with_photo_settings(roster:, queue_enabled: "1")
+    settings = { "MEAL_PHOTO_QUEUE_ENABLED" => queue_enabled, "MEAL_PHOTO_PILOT_MAX_ATTEMPTS" => "3",
+      "MEAL_PHOTO_PILOT_USER_IDS" => roster.to_s }
+    previous = ENV.to_hash.slice(*settings.keys)
+    ENV.update(settings)
+    yield
+  ensure
+    ENV.update(settings.keys.index_with { |key| previous[key] })
+  end
+
+  def generate_plan
+    meals = %w[breakfast lunch dinner].map do |meal_type|
+      { "meal_type" => meal_type, "recipe" => { "title" => "Generated #{meal_type}", "steps" => [ "Cook the rice." ],
+        "ingredients" => [ { "name" => "regular unenriched long-grain white rice cooked without salt", "quantity" => 100, "unit" => "g" } ] } }
+    end
+    provider = Minitest::Mock.new
+    provider.expect(:generate_meal_plan, meals, [ String ], require_complete: true)
+    OpenaiService.stub(:new, provider) do
+      post "#{@plan_path}/generate", headers: auth_headers(@owner), as: :json
+    end
+    provider.verify
+  end
+
+  def photo_statuses(plan)
+    plan.fetch("meal_plan_recipes").to_h { |meal| [ meal.fetch("meal_type"), meal.dig("recipe", "photo", "status") ] }
+  end
 
   def create_user(label)
     User.new(email: "photo-#{label}@example.test", password: "password123",
@@ -123,8 +274,8 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     end
   end
 
-  def publish_photo
-    photo = RecipePhoto.create!(recipe: @recipe)
+  def publish_photo(recipe_snapshot: nil)
+    photo = RecipePhoto.create!(recipe: @recipe, recipe_snapshot: recipe_snapshot)
     @stored_blob = ActiveStorage::Blob.create_and_upload!(
       io: StringIO.new(IMAGE), filename: "breakfast.png", content_type: "image/png", identify: false
     )
