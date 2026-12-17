@@ -9,10 +9,10 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
       first_name: "Meal", last_name: "Planner", role: "member")
     @user.skip_confirmation!
     @user.save!
-    @rice = Ingredient.create!(ingredient_name: "rice", calories_per_gram: 1,
+    @rice = Ingredient.create!(ingredient_name: "cooked white rice", calories_per_gram: 1,
       protein_per_gram: 0, fat_per_gram: 0, carbs_per_gram: 1, serving_weight_grams: 100)
     NutritionService.stub(:new, nutrition_stub) do
-      @user.pantry_items.create!(name: " Rice ", quantity: 100, unit: "g", ingredient: @rice)
+      @user.pantry_items.create!(name: " Cooked white rice ", quantity: 100, unit: "g", ingredient: @rice)
     end
   end
 
@@ -25,7 +25,7 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     assert_equal 1, @generation_prompts.length
 
     response_ingredients.each do |ingredient|
-      assert_equal ingredient.dig("ingredient", "ingredient_name") == "rice", ingredient.fetch("from_pantry")
+      assert_equal ingredient.dig("ingredient", "ingredient_name") == "cooked white rice", ingredient.fetch("from_pantry")
       assert_nil ingredient.fetch("substitute")
       assert_includes %w[covered short], ingredient.dig("pantry_preview", "status")
     end
@@ -74,12 +74,12 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
       end
       assert_equal shown_meals, listed_meals
       assert_equal %w[breakfast dinner lunch], shown_meals.pluck("meal_type").sort
-      assert_equal %w[carrot rice], shown_meals.first.dig("recipe", "recipe_ingredients").map { |row| row.dig("ingredient", "ingredient_name") }.sort
+      assert_equal [ "carrot", "cooked white rice" ], shown_meals.first.dig("recipe", "recipe_ingredients").map { |row| row.dig("ingredient", "ingredient_name") }.sort
     end
   end
 
   test "pantry amounts guide the whole plan without changing inventory" do
-    @user.pantry_items.create!(name: "Rice", quantity: 0.5, unit: "cup", ingredient: @rice)
+    @user.pantry_items.create!(name: "Cooked white rice", quantity: 0.5, unit: "cup", ingredient: @rice)
     @user.pantry_items.create!(name: "Lentils", unit: "g", ingredient: @rice)
     @user.pantry_items.create!(name: "Beans", quantity: 2, ingredient: @rice)
     @user.pantry_items.create!(name: "Spinach", quantity: 2, unit: "handfuls", ingredient: @rice)
@@ -91,15 +91,15 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     guidance = pantry_guidance
-    assert_includes guidance, { "name" => "Rice", "quantity" => 100, "unit" => "g" }
-    assert_includes guidance, { "name" => "Rice", "quantity" => 0.5, "unit" => "cup" }
+    assert_includes guidance, { "name" => "Cooked white rice", "quantity" => 100, "unit" => "g" }
+    assert_includes guidance, { "name" => "Cooked white rice", "quantity" => 0.5, "unit" => "cup" }
     %w[Lentils Beans Spinach Onions Pasta].each do |name|
       assert_includes guidance, { "name" => name, "quantity" => nil, "unit" => nil }
     end
     assert_match(/guidance only/, @generation_prompts.sole)
     assert_match(/across all meals/, @generation_prompts.sole)
 
-    rice_lines = response_ingredients.select { |row| row.dig("ingredient", "ingredient_name") == "rice" }
+    rice_lines = response_ingredients.select { |row| row.dig("ingredient", "ingredient_name") == "cooked white rice" }
     assert_equal 150, rice_lines.sum { |row| row.fetch("quantity").to_f }
     assert rice_lines.all? { |row| row.fetch("from_pantry") && row.fetch("substitute").nil? }
     assert_equal inventory, @user.pantry_items.reload.order(:id).map(&:attributes)
@@ -126,6 +126,20 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     assert_equal 50, pantry.reload.quantity
   end
 
+  test "generic pantry names stay separate from precise recipe choices without changing stock" do
+    @user.pantry_items.create!(name: "rice", quantity: 1, unit: "cup", ingredient: @rice)
+    fish = Ingredient.create!(ingredient_name: "bangus")
+    @user.pantry_items.create!(name: "bangus", quantity: 150, unit: "g", ingredient: fish)
+    before = @user.pantry_items.order(:id).map(&:attributes)
+    generate_plan
+    assert_response :success
+    assert_equal [ "Cooked white rice" ], pantry_guidance.pluck("name")
+    line = @generation_prompts.sole.lines.find { |entry| entry.start_with?("Unspecified pantry items: ") }
+    assert_equal [ [ "bangus", 150, "g" ], [ "rice", 1, "cup" ] ],
+      JSON.parse(line.delete_prefix("Unspecified pantry items: ")).pluck("name", "quantity", "unit").sort
+    assert_equal before, @user.pantry_items.reload.order(:id).map(&:attributes)
+  end
+
   test "empty pantry is sent without guessed stock" do
     @user.pantry_items.delete_all
 
@@ -150,12 +164,12 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     generate_plan
     assert_response :success
     guidance = pantry_guidance
-    assert_includes guidance, { "name" => "Rice", "quantity" => 0, "unit" => "g" }
+    assert_includes guidance, { "name" => "Cooked white rice", "quantity" => 0, "unit" => "g" }
     assert_includes guidance, { "name" => "Beans", "quantity" => 0, "unit" => nil }
     assert_includes guidance, { "name" => "Lentils", "quantity" => nil, "unit" => nil }
     assert_match(/zero quantity.*out of stock/, @generation_prompts.sole)
     assert_equal 0.0, stock.reload.quantity
-    rice_lines = response_ingredients.select { |row| row.dig("ingredient", "ingredient_name") == "rice" }
+    rice_lines = response_ingredients.select { |row| row.dig("ingredient", "ingredient_name") == "cooked white rice" }
     assert_equal 3, rice_lines.size
     assert rice_lines.all? { |row| row.fetch("from_pantry") && row.fetch("substitute").nil? }
   end
@@ -178,7 +192,7 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
       %w[breakfast lunch dinner].map do |meal|
         { "meal_type" => meal, "recipe" => { "title" => "#{meal} bowl", "steps" => [ "Cook" ],
           "ingredients" => [
-            { "name" => "rice", "quantity" => 50, "unit" => "g" },
+            { "name" => "cooked white rice", "quantity" => 50, "unit" => "g" },
             { "name" => " CARROT ", "quantity" => 50, "unit" => "g" }
           ] } }
       end.to_json
@@ -215,7 +229,7 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
 
   def rice_previews(plan)
     plan.fetch("meal_plan_recipes").sort_by { |meal| MealPlanRecipe.meal_types.fetch(meal.fetch("meal_type")) }.map do |meal|
-      row = meal.fetch("recipe").fetch("recipe_ingredients").find { |line| line.dig("ingredient", "ingredient_name") == "rice" }
+      row = meal.fetch("recipe").fetch("recipe_ingredients").find { |line| line.dig("ingredient", "ingredient_name") == "cooked white rice" }
       row.fetch("pantry_preview")
     end
   end

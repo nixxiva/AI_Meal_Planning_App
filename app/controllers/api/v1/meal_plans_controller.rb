@@ -54,14 +54,102 @@ class Api::V1::MealPlansController < ApplicationController
 
   # POST /api/v1/users/:user_id/meal_plans/generate
   def generate
-    meal_plan = MealPlanGeneratorService.new(@user).generate_1_day_plan
-    ActiveRecord::Associations::Preloader.new(records: [ meal_plan ], associations: PLAN_ASSOCIATIONS).call
-    render json: plan_with_pantry_json(meal_plan, generated: true)
+    consent = request.request_parameters.fetch("full_day_maintenance", false)
+    unless [ true, false ].include?(consent)
+      return render json: { error: "Choose whether to use your maintenance estimate." }, status: :unprocessable_entity
+    end
+
+    return head :unauthorized if consent && !@user.confirmed?
+
+    key = request.headers["Idempotency-Key"]
+    if key
+      unless MealPlanGeneration::KEY_PATTERN.match?(key)
+        return render json: { code: "invalid_idempotency_key", error: "Use a UUID for Idempotency-Key." }, status: :unprocessable_entity
+      end
+
+      generation = MealPlanGeneration.find_or_create_by!(user: @user, request_key: key.downcase) do |record|
+        record.full_day_maintenance = consent
+      end
+      return recover_generation(generation, consent) unless generation.previously_new_record?
+    end
+
+    target = current_maintenance_estimate if consent
+    if consent && !target
+      return reject_generation(generation, "maintenance_unavailable", "Review your measurements in Settings before generating a full day.")
+    end
+
+    meal_plan = MealPlanGeneratorService.new(@user, target_kcal: target).generate_1_day_plan do |plan|
+      generation&.record_success!(plan)
+    end
+    render_generated_plan(meal_plan)
+  rescue MealPlanGeneratorService::MaintenanceNotMet => e
+    reject_generation(generation, "maintenance_not_met", e.message)
+  rescue MealPlanGeneratorService::InvalidPlan, MealFoodPolicy::UnsupportedProfile => e
+    reject_generation(generation, "generation_rejected", e.message)
+  rescue OpenaiService::ProviderTimeout => e
+    generation&.record_failure!(MealPlanGeneration::UNCERTAIN)
+    render json: { code: "generation_timeout", error: e.message }, status: :unprocessable_entity
+  rescue OpenaiService::ProviderError, CloudflareWorkersAi::ConfigurationError => e
+    reject_generation(generation, "generation_provider_error", e.message)
   rescue StandardError => e
-    render json: { error: e.message }, status: :unprocessable_entity
+    Rails.logger.error("Meal plan generation response failed (#{e.class})")
+    render json: MealPlanGeneration::UNCERTAIN, status: :unprocessable_entity
+  end
+
+  # GET /api/v1/users/:user_id/meal_plans/generation_status
+  def generation_status
+    response.headers["Cache-Control"] = "no-store"
+    key = request.headers["Idempotency-Key"]
+    unless MealPlanGeneration::KEY_PATTERN.match?(key)
+      return render json: { code: "invalid_idempotency_key", error: "Use a UUID for Idempotency-Key." }, status: :unprocessable_entity
+    end
+
+    generation = MealPlanGeneration.find_by(user: @user, request_key: key.downcase)
+    unless generation
+      return render json: { code: "generation_not_found", error: "No generation found for this key." }, status: :not_found
+    end
+
+    recover_generation(generation, generation.full_day_maintenance)
   end
 
   private
+
+  def reject_generation(generation, code, message)
+    details = { code: code, error: message }
+    generation&.record_failure!(details)
+    render json: details, status: :unprocessable_entity
+  end
+
+  def recover_generation(generation, consent)
+    if generation.full_day_maintenance != consent
+      return render json: { code: "idempotency_conflict", error: "That key already belongs to another generation choice." }, status: :conflict
+    end
+    if generation.failure
+      status = generation.failure["code"] == "generation_uncertain" ? :conflict : :unprocessable_entity
+      return render json: generation.failure, status: status
+    end
+    if generation.finished_at?
+      return render_generated_plan(generation.meal_plan) if generation.meal_plan
+
+      return render json: { code: "generation_plan_deleted", error: "The plan from this generation was deleted." }, status: :gone
+    end
+    if generation.created_at <= MealPlanGeneration::UNCERTAIN_AFTER.ago
+      return render json: MealPlanGeneration::UNCERTAIN, status: :conflict
+    end
+
+    render json: { code: "generation_in_progress", error: "This request is still generating a plan." }, status: :conflict
+  end
+
+  def render_generated_plan(plan)
+    ActiveRecord::Associations::Preloader.new(records: [ plan ], associations: PLAN_ASSOCIATIONS).call
+    render json: plan_with_pantry_json(plan, generated: true)
+  end
+
+  def current_maintenance_estimate
+    @user.energy_profile&.summary&.fetch(:estimated_daily_kcal)
+  rescue ActiveSupport::MessageEncryptor::InvalidMessage
+    nil
+  end
 
   def meal_plan_params
     params.require(:meal_plan).permit(:start_date, :end_date)

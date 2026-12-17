@@ -105,6 +105,13 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
     assert_equal [ expected_instructions ] * 3, response.parsed_body.fetch("meal_plan_recipes").map { |meal| meal.dig("recipe", "instructions") }
     assert_includes prompts.sole, "Each recipe should make one suggested portion."
     assert_includes prompts.sole, '"steps"'
+    assert_includes prompts.sole, "Keep pantry names"
+    assert_includes prompts.sole, "raw, cooked or dry"
+    assert_includes prompts.sole, "edible weight in grams"
+    assert_includes prompts.sole, "Never guess"
+    example = JSON.parse(prompts.sole.lines.find { |line| line.start_with?('{"meal_type"') })
+    assert_equal [ [ "dry rolled oats", 40, "g" ], [ "water", 200, "g" ] ],
+      example.dig("recipe", "ingredients").map { |item| item.values_at("name", "quantity", "unit") }
 
     get "/api/v1/users/#{@user.id}/meal_plans/#{plan.id}", headers: auth_headers
     assert_response :success
@@ -112,6 +119,7 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
   end
 
   test "generation with a saved recipe title leaves the original recipe and diary alone" do
+    @ingredient.update!(ingredient_name: "cooked brown rice")
     @recipe.recipe_ingredients.destroy_all
     original_link = @recipe.recipe_ingredients.create!(ingredient: @ingredient, quantity: 100, unit: "g")
     older_plan = @user.meal_plans.create!(start_date: Date.yesterday, end_date: Date.yesterday)
@@ -126,9 +134,9 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
       "title" => @recipe.title,
       "steps" => [ "New instructions" ],
       "ingredients" => [
-        { "name" => "rice", "quantity" => 150, "unit" => "g" },
-        { "name" => "rice", "quantity" => 150, "unit" => "g" },
-        { "name" => "rice", "quantity" => 50, "unit" => "g" }
+        { "name" => "cooked brown rice", "quantity" => 150, "unit" => "g" },
+        { "name" => "cooked brown rice", "quantity" => 150, "unit" => "g" },
+        { "name" => "cooked brown rice", "quantity" => 50, "unit" => "g" }
       ]
     )
     with_providers(output.to_json) do
@@ -213,6 +221,21 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_entity
       assert_equal "AI returned an invalid recipe", response.parsed_body.fetch("message")
       assert_empty lookups
+    end
+  end
+
+  test "adjustments check listed foods and cooking instructions before saving without retrying" do
+    @user.allergies.create!(allergy_name: "Fish")
+    [ [ "patis", "Season." ], [ "house sauce", "Serve." ], [ "cooked white rice", "Add fish sauce." ] ].each do |name, steps|
+      output = { title: "Adjusted bowl", instructions: steps, ingredients: [ { name: name, quantity: 15, unit: "g" } ] }
+      prompts = []
+      assert_no_difference %w[Recipe.count RecipeIngredient.count Ingredient.count] do
+        with_providers(output.to_json, capture: ->(prompt) { prompts << prompt }) do
+          post "/api/v1/recipes/#{@recipe.id}/adjust", params: { target_calories: 100 }, headers: auth_headers, as: :json
+          assert_response :unprocessable_entity
+        end
+      end
+      assert_equal 1, prompts.size
     end
   end
 
@@ -315,7 +338,7 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
   def valid_plan
     %w[breakfast lunch dinner].map do |meal|
       { "meal_type" => meal, "recipe" => { "title" => meal, "steps" => [ " Rinse the rice. ", "Simmer until tender." ],
-        "ingredients" => [ { "name" => "rice", "quantity" => 30, "unit" => "g" } ] } }
+        "ingredients" => [ { "name" => "cooked brown rice", "quantity" => 30, "unit" => "g" } ] } }
     end
   end
 

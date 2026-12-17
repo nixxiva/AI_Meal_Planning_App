@@ -58,6 +58,18 @@ class RecipeSwapSuggestionTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a fish allergy rules out patis and unverified sauces without a correction" do
+    @owner.allergies.create!(allergy_name: "Fish")
+    [ "patis", "house sauce" ].each do |food|
+      with_provider_reply(food) do |prompts|
+        post swap_path, headers: auth_headers(@owner), as: :json
+        assert_response :ok
+        assert_equal "no_suggestion", response.parsed_body.fetch("status")
+        assert_equal 1, prompts.size
+      end
+    end
+  end
+
   test "separates a timeout and provider failure from no suggestion without retrying" do
     {
       Faraday::TimeoutError.new("private upstream details") => 504,

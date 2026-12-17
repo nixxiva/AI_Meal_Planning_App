@@ -30,22 +30,31 @@ class IngredientEndpointsTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
+  test "signed in search with incomplete credentials returns unavailable without HTTP or writes" do
+    assert_no_difference "Ingredient.count" do
+      HTTParty.stub(:post, ->(*) { flunk "Unexpected Nutritionix request" }) do
+        [ [ "id", nil ], [ " ", "key" ], [ nil, nil ] ].each do |id, key|
+          search_rice(id, key)
+          assert_response :bad_gateway
+          assert_equal({ "error" => "Nutrition lookup unavailable" }, response.parsed_body)
+        end
+      end
+    end
+  end
+
   test "signed in provider search calls Nutritionix without saving shared data" do
-    service = Object.new
-    calls = []
-    service.define_singleton_method(:search_nutritionix) do |query, quantity:, unit:|
-      calls << [ query, quantity, unit ]
-      { "foods" => [
-        { "food_name" => "rice", "serving_weight_grams" => 100, "nf_calories" => 130, "internal" => "hidden" },
-        { "food_name" => "brown rice", "serving_weight_grams" => 100, "nf_calories" => 123 }
-      ] }
+    payload = { "foods" => [
+      { "food_name" => "rice", "serving_weight_grams" => 100, "nf_calories" => 130, "internal" => "hidden" },
+      { "food_name" => "brown rice", "serving_weight_grams" => 100, "nf_calories" => 123 }
+    ] }
+    lookup = ->(url, headers:, body:) do
+      assert_equal "https://trackapi.nutritionix.com/v2/natural/nutrients", url
+      assert_equal [ "id", "key" ], headers.values_at("x-app-id", "x-app-key")
+      assert_equal "100.0 g of rice", JSON.parse(body).fetch("query")
+      Struct.new(:success?, :parsed_response).new(true, payload)
     end
-    NutritionixService.stub(:new, service) do
-      post "/api/v1/ingredients/search_nutritionix", params: { query: "rice", quantity: 100, unit: "g" },
-        headers: auth_headers(@user), as: :json
-    end
+    HTTParty.stub(:post, lookup) { search_rice("id", "key") }
     assert_response :success
-    assert_equal [ [ "rice", 100.0, "g" ] ], calls
     assert_equal [ "rice", "brown rice" ], response.parsed_body.fetch("foods").pluck("food_name")
     refute response.body.include?("internal")
     assert_equal 1, Ingredient.count
@@ -94,6 +103,15 @@ class IngredientEndpointsTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def search_rice(id, key)
+    env = { "NUTRITIONIX_APP_ID" => id, "NUTRITIONIX_APP_KEY" => key }
+    service = ENV.stub(:[], env.method(:[])) { NutritionixService.new }
+    NutritionixService.stub(:new, service) do
+      post "/api/v1/ingredients/search_nutritionix", params: { query: "rice", quantity: 100, unit: "g" },
+        headers: auth_headers(@user), as: :json
+    end
+  end
 
   def create_user(name, role: "member")
     user = User.new(email: "#{name}@example.test", password: "password123", first_name: name, last_name: "Test", role: role)

@@ -12,6 +12,8 @@ class NutritionixService
   end
 
   def search_nutritionix(query, quantity: 1, unit: "g")
+    return if @headers["x-app-id"].blank? || @headers["x-app-key"].blank?
+
     response = HTTParty.post(
       "#{BASE_URL}/natural/nutrients",
       headers: @headers,
