@@ -16,6 +16,7 @@ class User < ApplicationRecord
   has_many :ratings, dependent: :destroy
   has_many :meal_logs, dependent: :destroy
   has_many :pantry_items, dependent: :destroy
+  has_one :energy_profile, dependent: :destroy
   belongs_to :health_goal, optional: true
 
   # use nested attributes in controller and for destroy attributee

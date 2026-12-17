@@ -20,11 +20,15 @@ Rails.application.routes.draw do
       resources :users, only: [ :show ], controller: "users/user_profiles" do
         # user_profile route
         resource :user_profile, only: [ :show, :update, :destroy ], controller: "users/user_profiles"
+        get "energy_profile", to: "users/energy_profiles#show"
+        put "energy_profile", to: "users/energy_profiles#update"
+        delete "energy_profile", to: "users/energy_profiles#destroy"
         resources :ingredients, only: [ :index, :show ] # ingredients JSON
         resources :pantry_items, only: [ :index, :create, :update, :destroy ]
         resources :meal_plans, only: [ :index, :create, :show, :destroy ] do # endpoint for generate meal
           collection do
             post :generate
+            get :generation_status
           end
           resources :meal_plan_recipes, only: [ :create, :destroy ]
         end

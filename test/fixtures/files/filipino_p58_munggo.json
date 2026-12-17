@@ -1,0 +1,87 @@
+[
+  {
+    "meal_type": "dinner",
+    "recipe": {
+      "title": "Chicken and Mung Bean Stir-Fry",
+      "steps": [
+        "Boil 150 g of dry mung beans until tender, then set aside as unsalted boiled mung beans.",
+        "Cook 150 g of raw boneless skinless chicken breast in a pan over medium heat until it reaches an internal temperature of at least 74°C (165°F).",
+        "Heat 2.5 ml of canola oil in the same pan over medium heat.",
+        "Add 20 g of chopped bawang and stir until fragrant.",
+        "Add the cooked chicken, 100 g of unsalted boiled mung beans, and 50 g of chopped pechay, then stir-fry until combined."
+      ],
+      "ingredients": [
+        {
+          "name": "dry mung beans",
+          "quantity": 150,
+          "unit": "g"
+        },
+        {
+          "name": "raw boneless skinless chicken breast",
+          "quantity": 150,
+          "unit": "g"
+        },
+        {
+          "name": "canola oil",
+          "quantity": 2.5,
+          "unit": "ml"
+        },
+        {
+          "name": "bawang",
+          "quantity": 20,
+          "unit": "g"
+        },
+        {
+          "name": "unsalted boiled mung beans",
+          "quantity": 100,
+          "unit": "g"
+        },
+        {
+          "name": "pechay",
+          "quantity": 50,
+          "unit": "g"
+        }
+      ]
+    }
+  },
+  {
+    "meal_type": "lunch",
+    "recipe": {
+      "title": "Grilled Bangus with Sweet Potato, Sariwang Gata, and Unsalted Boiled Mung Beans",
+      "steps": [
+        "Grill 200 g raw boneless bangus fillet until cooked through",
+        "Boil 150 g sweet potato until tender",
+        "Boil 200 g dry mung beans until tender, then serve as 200 g unsalted boiled mung beans",
+        "Heat 50 ml sariwang gata in a pan over low heat",
+        "Serve grilled bangus with sweet potato, unsalted boiled mung beans, and sariwang gata"
+      ],
+      "ingredients": [
+        {
+          "name": "raw boneless bangus fillet",
+          "quantity": 200.0,
+          "unit": "g"
+        },
+        {
+          "name": "sweet potato",
+          "quantity": 150.0,
+          "unit": "g"
+        },
+        {
+          "name": "dry mung beans",
+          "quantity": 200.0,
+          "unit": "g"
+        },
+        {
+          "name": "sariwang gata",
+          "quantity": 50.0,
+          "unit": "ml"
+        },
+        {
+          "name": "unsalted boiled mung beans",
+          "quantity": 200.0,
+          "unit": "g"
+        }
+      ]
+    }
+  }
+]

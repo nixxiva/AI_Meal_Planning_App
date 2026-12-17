@@ -14,8 +14,10 @@ class NutritionService
     app_id, app_key = if Rails.env.production?
       ENV.values_at("NUTRITIONIX_APP_ID", "NUTRITIONIX_APP_KEY")
     else
-      Rails.application.credentials.nutritionix.values_at(:app_id, :app_key)
+      Rails.application.credentials.nutritionix&.values_at(:app_id, :app_key)
     end
+    return if app_id.blank? || app_key.blank?
+
     headers = HEADERS.merge(
       "x-app-id" => app_id,
       "x-app-key" => app_key
@@ -56,11 +58,12 @@ class NutritionService
       food = foods.first if foods.is_a?(Array) && foods.length == 1
       weight = food["serving_weight_grams"] if food.is_a?(Hash)
       amounts = provider_nutrients_per_gram(food, weight) if nonnegative_number?(weight) && weight.positive?
-      available = amounts && amounts.values.none?(&:nil?)
-      attributes = NUTRIENT_FIELDS.keys.to_h do |nutrient|
-        [ "#{nutrient}_per_gram", available ? amounts.fetch(nutrient) : nil ]
+      if amounts && amounts.values.none?(&:nil?)
+        attributes = amounts.transform_keys { |nutrient| "#{nutrient}_per_gram" }
+        ingredient.update!(attributes.merge("serving_weight_grams" => weight))
+      elsif ingredient.new_record?
+        ingredient.save!
       end
-      ingredient.update!(attributes.merge("serving_weight_grams" => available ? weight : nil))
     end
 
     ingredient
@@ -71,14 +74,14 @@ class NutritionService
     sum_nutrition(ingredients, servings: servings)
   end
 
-  def recipe_ingredient_attributes(name, quantity, unit, previous_line: nil)
+  def recipe_ingredient_attributes(name, quantity, unit, previous_line: nil, offline: false)
     normalized_name = name.downcase.strip
     measure = if previous_line
       previous_line.nutrition_measure
     else
       RecipeIngredientMeasurement.resolve(normalized_name, quantity, unit, mass_grams_per_unit: get_grams_for_unit(unit))
     end
-    ingredient = if measure
+    ingredient = if measure || offline
       previous_line&.ingredient || Ingredient.find_or_create_by!(ingredient_name: normalized_name)
     else
       find_or_create_ingredient(name, quantity, unit)

@@ -9,10 +9,14 @@ class RecipeAdjustmentService
 
   def adjust_recipe(target_nutrition)
     preferences = gather_user_context
+    policy = MealFoodPolicy.new(preferences)
+    raise InvalidRecipe unless policy.supported?
 
     ai_response = call_ai_for_adjustment(target_nutrition, preferences)
     adjusted_recipe_data = parse_ai_response(ai_response)
     validate_recipe!(adjusted_recipe_data)
+    raise InvalidRecipe if policy.issue_for_text(adjusted_recipe_data["title"]) || policy.issue_for_text(adjusted_recipe_data["instructions"])
+    raise InvalidRecipe if adjusted_recipe_data["ingredients"].any? { |food| policy.issue_for(food["name"]) }
 
     process_adjusted_recipe(adjusted_recipe_data)
   end

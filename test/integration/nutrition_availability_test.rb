@@ -54,6 +54,28 @@ class NutritionAvailabilityTest < ActionDispatch::IntegrationTest
     assert_daily_nutrition recipe, available: true
   end
 
+  test "offline pantry and recipe saves keep unknown nutrition and preserve partial cached values" do
+    @ingredient.update!(protein_per_gram: nil)
+    original = @ingredient.reload.attributes
+    headers = auth_headers
+    Rails.application.credentials.stub(:nutritionix, { app_id: "id", app_key: "" }) do
+      HTTParty.stub(:post, ->(*) { flunk "Unexpected Nutritionix request" }) do
+        post "/api/v1/users/#{@user.id}/pantry_items", params: {
+          pantry_item: { name: "offline beans", quantity: 50, unit: "g" }
+        }, headers: headers, as: :json
+        assert_response :created
+        assert_equal "offline beans", @user.pantry_items.sole.ingredient.ingredient_name
+        post "/api/v1/recipes", params: { recipe: { title: "Offline rice", instructions: "Cook",
+          recipe_ingredients: [ { ingredient_name: @ingredient.ingredient_name, quantity: 100, unit: "g" } ] } },
+          headers: headers, as: :json
+        assert_response :success
+        assert_equal false, response.parsed_body.dig("data", "nutrition_available")
+        assert_equal original, @ingredient.reload.attributes
+        assert_nutrition recipe_details(@user.recipes.sole), available: false, prefix: "total_"
+      end
+    end
+  end
+
   test "provider failure stores unknown values and a later valid response recovers" do
     service = NutritionService.new
     ingredient = service.stub(:fetch_nutrition_data, nil) do

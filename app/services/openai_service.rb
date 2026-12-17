@@ -1,5 +1,6 @@
 class OpenaiService
-  class ProviderTimeout < RuntimeError; end
+  class ProviderError < RuntimeError; end
+  class ProviderTimeout < ProviderError; end
 
   CLOUDFLARE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
   OPENAI_MODEL = "gpt-4o-mini"
@@ -36,13 +37,16 @@ class OpenaiService
     }
   }.freeze
 
-  def initialize
+  def initialize(free_only: false, request_timeout: 45)
     @cloudflare = CloudflareWorkersAi.selected?
+    if free_only && !@cloudflare
+      raise CloudflareWorkersAi::ConfigurationError, "Meal plan generation requires Cloudflare Workers AI"
+    end
     if @cloudflare
       config = CloudflareWorkersAi.new
       @client = OpenAI::Client.new(
         access_token: config.api_token, uri_base: config.api_base_url, api_type: :openai,
-        api_version: "v1", request_timeout: 45, log_errors: false
+        api_version: "v1", request_timeout: request_timeout, log_errors: false
       )
     else
       @client = OpenAI::Client.new(access_token: ENV["OPENAI_API_KEY"])
@@ -70,17 +74,19 @@ class OpenaiService
     message = choice["message"]
     message = {} unless message.is_a?(Hash)
     if require_complete
-      raise "#{provider_name} declined to generate a meal plan" if message["refusal"].present?
-      raise "#{provider_name} returned an incomplete meal plan" unless choice["finish_reason"] == "stop"
+      raise ProviderError, "#{provider_name} declined to generate a meal plan" if message["refusal"].present?
+      raise ProviderError, "#{provider_name} returned an incomplete meal plan" unless choice["finish_reason"] == "stop"
     end
 
     content = message["content"]
-    raise "#{provider_name} returned empty response" unless content.is_a?(String)
+    raise ProviderError, "#{provider_name} returned empty response" unless content.is_a?(String)
 
     cleaned = content.gsub(/```json|```/i, "").strip
+    raise ProviderError, "#{provider_name} returned empty response" if require_complete && cleaned.empty?
+
     cleaned.empty? ? "[]" : cleaned
   rescue Faraday::TooManyRequestsError
-    raise "#{provider_name} rate limit exceeded"
+    raise ProviderError, "#{provider_name} rate limit exceeded"
   rescue Faraday::TimeoutError
     raise unless @cloudflare
 
@@ -88,7 +94,7 @@ class OpenaiService
   rescue Faraday::Error
     raise unless @cloudflare
 
-    raise "Cloudflare Workers AI could not generate a response"
+    raise ProviderError, "Cloudflare Workers AI could not generate a response"
   end
 
   private

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -66,6 +66,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_000000) do
     t.index [ "user_id" ], name: "index_disliked_ingredients_on_user_id"
   end
 
+  create_table "energy_profiles", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "encrypted_measurements", null: false
+    t.datetime "confirmed_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index [ "user_id" ], name: "index_energy_profiles_on_user_id", unique: true
+  end
+
   create_table "health_goals", force: :cascade do |t|
     t.string "goal_name"
     t.datetime "created_at", null: false
@@ -93,6 +102,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_000000) do
     t.datetime "updated_at", null: false
     t.index [ "recipe_id" ], name: "index_meal_logs_on_recipe_id"
     t.index [ "user_id" ], name: "index_meal_logs_on_user_id"
+  end
+
+  create_table "meal_plan_generations", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "meal_plan_id"
+    t.uuid "request_key", null: false
+    t.boolean "full_day_maintenance", null: false
+    t.datetime "finished_at"
+    t.jsonb "failure"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index [ "meal_plan_id" ], name: "index_meal_plan_generations_on_meal_plan_id"
+    t.index [ "user_id", "request_key" ], name: "index_meal_plan_generations_on_user_id_and_request_key", unique: true
   end
 
   create_table "meal_plan_recipes", force: :cascade do |t|
@@ -367,8 +389,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_000000) do
   add_foreign_key "allergies", "users"
   add_foreign_key "dietary_preferences", "users"
   add_foreign_key "disliked_ingredients", "users"
+  add_foreign_key "energy_profiles", "users", on_delete: :cascade
   add_foreign_key "meal_logs", "recipes"
   add_foreign_key "meal_logs", "users"
+  add_foreign_key "meal_plan_generations", "meal_plans", on_delete: :nullify
+  add_foreign_key "meal_plan_generations", "users", on_delete: :cascade
   add_foreign_key "meal_plan_recipes", "meal_plans"
   add_foreign_key "meal_plan_recipes", "recipes"
   add_foreign_key "meal_plans", "users"

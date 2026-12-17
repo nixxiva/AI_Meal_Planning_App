@@ -1,0 +1,421 @@
+# USDA FoodData Central, SR Legacy (April 2018) and FNDDS 2019-2020, https://fdc.nal.usda.gov/download-datasets/
+# Derived liquid measures use 21 CFR 101.9(b)(5)(viii) only where indicated.
+# Values per 100 g edible portion unless specified: kcal, protein g, carbohydrate g, fat g.
+# Plain produce names refer to fresh raw ingredients. Portions are grams per listed unit.
+# Use only the exact cut or preparation described by the source.
+
+# Rice, white, long-grain, regular, unenriched, cooked without salt
+- source: USDA SR Legacy FDC 169757
+  preparation: cooked_rice
+  names: [regular unenriched long grain white rice cooked without salt, cooked unenriched long grain white rice without salt, unenriched long grain white rice cooked without salt]
+  portions: { cup: 158 }
+  totals: { total_calories: 130, total_protein: 2.69, total_carbs: 28.17, total_fat: 0.28 }
+
+# Rice, white, long-grain, regular, raw, unenriched
+- source: USDA SR Legacy FDC 169756
+  preparation: raw_rice
+  names: [regular unenriched long grain white rice raw, raw unenriched long grain white rice, uncooked unenriched long grain white rice, unenriched long grain white rice raw, raw long grain unenriched white rice, uncooked long grain unenriched white rice]
+  portions: { cup: 185 }
+  totals: { total_calories: 365, total_protein: 7.13, total_carbs: 79.95, total_fat: 0.66 }
+
+# Egg, whole, raw, fresh
+- source: USDA SR Legacy FDC 171287
+  names: [large whole raw egg, large raw egg, large raw eggs, raw large egg, malaking hilaw na itlog ng manok, malaking hilaw na itlog, hilaw na malaking itlog]
+  portions: { egg: 50 }
+  totals: { total_calories: 143, total_protein: 12.56, total_carbs: 0.72, total_fat: 9.51 }
+
+# Mushrooms, white, raw
+- source: USDA SR Legacy FDC 169251
+  names: [raw white mushrooms, raw white mushroom, white mushrooms raw, raw white button mushrooms]
+  totals: { total_calories: 22, total_protein: 3.09, total_carbs: 3.26, total_fat: 0.34 }
+
+# Oil, olive, salad or cooking
+- source: USDA SR Legacy FDC 171413
+  names: [olive oil, langis ng oliba]
+  # Estimate mL from 4.5 g per 5 mL teaspoon.
+  portions: { tsp: 4.5, tbsp: 13.5, cup: 216, ml: 0.9 }
+  totals: { total_calories: 884, total_protein: 0, total_carbs: 0, total_fat: 100 }
+
+# Quinoa, cooked
+- source: USDA SR Legacy FDC 168917
+  names: [cooked quinoa, quinoa cooked, lutong quinoa, nilutong quinoa]
+  portions: { cup: 185 }
+  totals: { total_calories: 120, total_protein: 4.4, total_carbs: 21.3, total_fat: 1.92 }
+
+# Chicken, broilers or fryers, breast, meat only, cooked, roasted
+- source: USDA SR Legacy FDC 171477
+  names: [roasted chicken breast meat only, roasted skinless chicken breast, roasted boneless skinless chicken breast, roasted chicken breast without skin, inihaw sa oven na dibdib ng manok na walang balat at buto]
+  totals: { total_calories: 165, total_protein: 31.02, total_carbs: 0, total_fat: 3.57 }
+
+# Sweet potato, cooked, baked in skin, flesh, without salt
+- source: USDA SR Legacy FDC 168483
+  names: [sweet potato baked in skin flesh only without salt, baked sweet potato flesh without salt, baked sweet potato flesh no salt]
+  totals: { total_calories: 90, total_protein: 2.01, total_carbs: 20.71, total_fat: 0.15 }
+
+# Garlic, raw
+- source: USDA SR Legacy FDC 169230
+  names: [garlic, raw garlic, garlic cloves, garlic clove, bawang, hilaw na bawang, sariwang bawang, minced garlic, freshly minced garlic, tinadtad na bawang]
+  portions: { clove: 3, tsp: 2.8 }
+  totals: { total_calories: 149, total_protein: 6.36, total_carbs: 33.06, total_fat: 0.5 }
+
+# Onions, raw
+- source: USDA SR Legacy FDC 170000
+  names: [onion, onions, raw onion, raw onions, sibuyas, hilaw na sibuyas, chopped onion, tinadtad na sibuyas]
+  totals: { total_calories: 40, total_protein: 1.1, total_carbs: 9.34, total_fat: 0.1 }
+
+# Onions, red, raw. FNDDS 2019-2020 ingredient 100252, Foundation source.
+- source: USDA Foundation FDC 790577
+  names: [red onion, red onions, raw red onion, raw red onions, pulang sibuyas, sibuyas na pula]
+  totals: { total_calories: 44, total_protein: 0.94, total_carbs: 9.93, total_fat: 0.1 }
+
+# Ginger root, raw
+- source: USDA SR Legacy FDC 169231
+  names: [ginger root, fresh ginger, raw ginger, ginger, luya, sariwang luya, hilaw na luya]
+  portions: { tsp: 2 }
+  totals: { total_calories: 80, total_protein: 1.82, total_carbs: 17.77, total_fat: 0.75 }
+
+# Tomatoes, red, ripe, raw, year round average
+- source: USDA SR Legacy FDC 170457
+  names: [red ripe tomato, red ripe tomatoes, ripe red tomato, ripe red tomatoes, raw red tomato, raw red tomatoes, hinog na pulang kamatis, kamatis, tomato, tomatoes, raw tomato, raw tomatoes, ripe tomato, ripe tomatoes]
+  portions: { medium: 123 }
+  totals: { total_calories: 18, total_protein: 0.88, total_carbs: 3.89, total_fat: 0.2 }
+
+# Chopped tomato uses the same nutrients, without the whole-fruit size.
+- source: USDA SR Legacy FDC 170457
+  names: [diced tomato, diced tomatoes, chopped tomato, diced fresh tomato]
+  totals: { total_calories: 18, total_protein: 0.88, total_carbs: 3.89, total_fat: 0.2 }
+
+# Water convolvulus,raw
+- source: USDA SR Legacy FDC 169301
+  names: [kangkong, kang kong, water spinach, raw water spinach, raw kangkong, kangkong raw, hilaw na kangkong, kangkong leaves, raw kangkong leaves]
+  totals: { total_calories: 19, total_protein: 2.6, total_carbs: 3.13, total_fat: 0.2 }
+
+# Cabbage, chinese (pak-choi), raw
+- source: USDA SR Legacy FDC 170390
+  names: [pechay, petsay, bok choy, pak choi, pak choy, raw bok choy, raw pechay, hilaw na pechay]
+  totals: { total_calories: 13, total_protein: 1.5, total_carbs: 2.18, total_fat: 0.2 }
+
+# Yardlong bean, raw
+- source: USDA SR Legacy FDC 169222
+  names: [sitaw, yardlong beans, yardlong bean, yard long beans, raw yardlong beans, raw sitaw, hilaw na sitaw]
+  totals: { total_calories: 47, total_protein: 2.8, total_carbs: 8.35, total_fat: 0.4 }
+
+# Chayote, fruit, raw
+- source: USDA SR Legacy FDC 170402
+  names: [sayote, chayote, chayote fruit, raw chayote, raw sayote, hilaw na sayote]
+  totals: { total_calories: 19, total_protein: 0.82, total_carbs: 4.51, total_fat: 0.13 }
+
+# Balsam-pear (bitter gourd), pods, raw
+- source: USDA SR Legacy FDC 168393
+  names: [ampalaya, ampalaya fruit, bunga ng ampalaya, bitter melon, bitter gourd, raw bitter melon, raw ampalaya, hilaw na ampalaya]
+  totals: { total_calories: 17, total_protein: 1, total_carbs: 3.7, total_fat: 0.17 }
+
+# Balsam-pear (bitter gourd), leafy tips, raw
+- source: USDA SR Legacy FDC 168391
+  names: [talbos ng ampalaya, raw bitter melon leafy tips, raw ampalaya leafy tips]
+  totals: { total_calories: 30, total_protein: 5.3, total_carbs: 3.29, total_fat: 0.69 }
+
+# Drumstick leaves, raw
+- source: USDA SR Legacy FDC 168416
+  names: [dahon ng malunggay, malunggay leaves, moringa leaves, raw moringa leaves, raw malunggay leaves, sariwang dahon ng malunggay]
+  totals: { total_calories: 64, total_protein: 9.4, total_carbs: 8.28, total_fat: 1.4 }
+
+# Eggplant, raw
+- source: USDA SR Legacy FDC 169228
+  names: [talong, eggplant, eggplants, raw eggplant, raw talong, hilaw na talong]
+  totals: { total_calories: 25, total_protein: 0.98, total_carbs: 5.88, total_fat: 0.18 }
+
+# Okra, raw
+- source: USDA SR Legacy FDC 169260
+  names: [okra, raw okra, hilaw na okra]
+  totals: { total_calories: 33, total_protein: 1.93, total_carbs: 7.45, total_fat: 0.19 }
+
+# Cabbage, raw
+- source: USDA SR Legacy FDC 169975
+  names: [repolyo, green cabbage, cabbage, raw cabbage, raw green cabbage, hilaw na repolyo]
+  totals: { total_calories: 25, total_protein: 1.28, total_carbs: 5.8, total_fat: 0.1 }
+
+# Cabbage, chinese (pe-tsai), raw
+- source: USDA SR Legacy FDC 169979
+  names: [pechay baguio, napa cabbage, raw napa cabbage, raw pechay baguio]
+  totals: { total_calories: 16, total_protein: 1.2, total_carbs: 3.23, total_fat: 0.2 }
+
+# Carrots, raw
+- source: USDA SR Legacy FDC 170393
+  names: [karot, carrots, carrot, raw carrot, raw carrots, hilaw na karot]
+  totals: { total_calories: 41, total_protein: 0.93, total_carbs: 9.58, total_fat: 0.24 }
+
+# Cucumber, with peel, raw
+- source: USDA SR Legacy FDC 168409
+  names: [unpeeled cucumber, cucumber with peel, raw cucumber with peel, pipino na may balat]
+  totals: { total_calories: 15, total_protein: 0.65, total_carbs: 3.63, total_fat: 0.11 }
+
+# Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)
+- source: USDA SR Legacy FDC 168482
+  names: [sweet potato, sweet potatoes, raw sweet potato, raw sweet potatoes, kamote, hilaw na kamote, raw kamote]
+  totals: { total_calories: 86, total_protein: 1.57, total_carbs: 20.12, total_fat: 0.05 }
+
+# Taro, raw
+- source: USDA SR Legacy FDC 169308
+  names: [raw taro, raw taro root, hilaw na gabi, hilaw na ugat ng gabi]
+  totals: { total_calories: 112, total_protein: 1.5, total_carbs: 26.46, total_fat: 0.2 }
+
+# Mung beans, mature seeds, raw
+- source: USDA SR Legacy FDC 174256
+  names: [dry mung beans, dried mung beans, dry mung bean, raw mung beans, tuyong munggo, tuyong monggo, hilaw na munggo, dry munggo, dry monggo]
+  portions: { cup: 207, tbsp: 13 }
+  totals: { total_calories: 347, total_protein: 23.86, total_carbs: 62.62, total_fat: 1.15 }
+
+# Mung beans, mature seeds, cooked, boiled, without salt
+- source: USDA SR Legacy FDC 174257
+  names: [boiled mung beans without salt, unsalted boiled mung beans, boiled mung beans no salt, nilagang munggo na walang asin, nilagang monggo na walang asin, unsalted boiled munggo]
+  portions: { cup: 202 }
+  totals: { total_calories: 105, total_protein: 7.02, total_carbs: 19.15, total_fat: 0.38 }
+
+# Mung beans, mature seeds, sprouted, raw
+- source: USDA SR Legacy FDC 169957
+  names: [raw mung bean sprouts, mung bean sprouts, togue, toge, hilaw na togue, raw togue]
+  portions: { cup: 104 }
+  totals: { total_calories: 30, total_protein: 3.04, total_carbs: 5.94, total_fat: 0.18 }
+
+# Fish, milkfish, raw
+- source: USDA SR Legacy FDC 173675
+  preparation: raw_bangus
+  names: [raw milkfish, milkfish raw, raw bangus, raw milkfish fillet, hilaw na bangus, bangus raw, raw boneless bangus fillet, raw bangus fillet, raw boneless milkfish fillet]
+  totals: { total_calories: 148, total_protein: 20.53, total_carbs: 0, total_fat: 6.73 }
+
+# Fish, milkfish, cooked, dry heat
+- source: USDA SR Legacy FDC 171995
+  names: [milkfish cooked dry heat, bangus cooked dry heat, grilled milkfish, grilled bangus, inihaw na bangus]
+  totals: { total_calories: 190, total_protein: 26.32, total_carbs: 0, total_fat: 8.63 }
+
+# Fish, tilapia, raw
+- source: USDA SR Legacy FDC 175176
+  preparation: raw_tilapia
+  names: [raw tilapia, raw tilapia fillet, hilaw na tilapia, tilapia raw]
+  totals: { total_calories: 96, total_protein: 20.08, total_carbs: 0, total_fat: 1.7 }
+
+# Fish, tilapia, cooked, dry heat
+- source: USDA SR Legacy FDC 175177
+  names: [tilapia cooked dry heat, grilled tilapia, inihaw na tilapia]
+  totals: { total_calories: 128, total_protein: 26.15, total_carbs: 0, total_fat: 2.65 }
+
+# Egg, whole, cooked, hard-boiled
+- source: USDA SR Legacy FDC 173424
+  names: [large hard boiled egg, large hard boiled eggs, hard boiled large egg, malaking nilagang itlog]
+  portions: { egg: 50 }
+  totals: { total_calories: 155, total_protein: 12.58, total_carbs: 1.12, total_fat: 10.61 }
+
+# Nuts, coconut milk, raw (liquid expressed from grated meat and water)
+- source: USDA SR Legacy FDC 170172
+  names: [raw coconut milk, fresh coconut milk, sariwang gata, sariwang gata ng niyog, fresh gata]
+  # Both 240 g per labeling cup and 15 g per tablespoon give 1 g/ml for fresh gata.
+  portions: { cup: 240, tbsp: 15, ml: 1 }
+  totals: { total_calories: 230, total_protein: 2.29, total_carbs: 5.54, total_fat: 23.84 }
+
+# Oil, coconut
+- source: USDA SR Legacy FDC 171412
+  names: [coconut oil, langis ng niyog]
+  portions: { tsp: 4.5, tbsp: 13.6, cup: 218 }
+  totals: { total_calories: 892, total_protein: 0, total_carbs: 0, total_fat: 99.06 }
+
+# Oil, canola
+- source: USDA SR Legacy FDC 172336
+  names: [canola oil, langis ng canola]
+  # Estimate mL from 4.5 g per 5 mL teaspoon. USDA rounds larger measures independently.
+  portions: { tsp: 4.5, tbsp: 14, cup: 218, ml: 0.9 }
+  totals: { total_calories: 884, total_protein: 0, total_carbs: 0, total_fat: 100 }
+
+# Vinegar, distilled
+- source: USDA SR Legacy FDC 172237
+  names: [distilled vinegar, distilled white vinegar, white distilled vinegar, distilled na suka]
+  portions: { tsp: 5, tbsp: 14.9, cup: 238 }
+  totals: { total_calories: 18, total_protein: 0, total_carbs: 0.04, total_fat: 0 }
+
+# Sauce, fish, ready-to-serve
+- source: USDA SR Legacy FDC 174531
+  names: [patis, fish sauce, ready to serve fish sauce]
+  # 18 g per 15 ml tablespoon, 5 ml per teaspoon.
+  portions: { tbsp: 18, tsp: 6, ml: 1.2 }
+  totals: { total_calories: 35, total_protein: 5.06, total_carbs: 3.64, total_fat: 0.01 }
+
+# Soy sauce made from soy and wheat (shoyu)
+- source: USDA SR Legacy FDC 174277
+  names: [shoyu, soy sauce made from soy and wheat, soy sauce shoyu, toyo na may trigo]
+  portions: { tsp: 5.3, tbsp: 16, cup: 255 }
+  totals: { total_calories: 53, total_protein: 8.14, total_carbs: 4.93, total_fat: 0.57 }
+
+# Salt, table
+- source: USDA SR Legacy FDC 173468
+  names: [table salt, salt, asin, iodized table salt]
+  portions: { tsp: 6, tbsp: 18 }
+  totals: { total_calories: 0, total_protein: 0, total_carbs: 0, total_fat: 0 }
+
+# Spices, pepper, black
+# Whole and ground share nutrients by weight. Volume requires a known grind.
+- source: USDA SR Legacy FDC 170931
+  names: [black pepper]
+  totals: { total_calories: 251, total_protein: 10.39, total_carbs: 63.95, total_fat: 3.26 }
+
+- source: USDA SR Legacy FDC 170931
+  names: [ground black pepper, black pepper ground, giniling na pamintang itim, pamintang itim na giniling]
+  portions: { tsp: 2.3, tbsp: 6.9 }
+  totals: { total_calories: 251, total_protein: 10.39, total_carbs: 63.95, total_fat: 3.26 }
+
+# Sugars, granulated
+- source: USDA SR Legacy FDC 169655
+  names: [granulated sugar, white granulated sugar, granulated white sugar, puting asukal]
+  portions: { tsp: 4.2, cup: 200 }
+  totals: { total_calories: 387, total_protein: 0, total_carbs: 99.98, total_fat: 0 }
+
+# Sugars, brown
+- source: USDA SR Legacy FDC 168833
+  names: [brown sugar, asukal na pula, pulang asukal]
+  totals: { total_calories: 380, total_protein: 0.12, total_carbs: 98.09, total_fat: 0 }
+
+# Mangos, raw
+- source: USDA SR Legacy FDC 169910
+  names: [ripe mango, fresh mango, mango, mangoes, hinog na mangga]
+  totals: { total_calories: 60, total_protein: 0.82, total_carbs: 14.98, total_fat: 0.38 }
+
+# Papayas, raw
+- source: USDA SR Legacy FDC 169926
+  names: [ripe papaya, fresh ripe papaya, hinog na papaya]
+  totals: { total_calories: 43, total_protein: 0.47, total_carbs: 10.82, total_fat: 0.26 }
+
+# Bananas, raw
+- source: USDA SR Legacy FDC 173944
+  names: [banana, bananas, fresh banana, ripe banana, ripe bananas, hinog na saging, saging, peeled ripe banana, peeled banana]
+  totals: { total_calories: 89, total_protein: 1.09, total_carbs: 22.84, total_fat: 0.33 }
+
+# Nuts, coconut meat, raw
+- source: USDA SR Legacy FDC 170169
+  names: [raw coconut meat, fresh coconut meat, sariwang laman ng niyog]
+  totals: { total_calories: 354, total_protein: 3.33, total_carbs: 15.23, total_fat: 33.49 }
+
+# Water convolvulus, cooked, boiled, drained, without salt
+- source: USDA SR Legacy FDC 169302
+  names: [boiled water spinach drained without salt, boiled kangkong drained without salt, nilagang kangkong na pinatulo at walang asin]
+  totals: { total_calories: 20, total_protein: 2.08, total_carbs: 3.7, total_fat: 0.24 }
+
+# Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt
+- source: USDA SR Legacy FDC 170391
+  names: [boiled bok choy drained without salt, boiled pechay drained without salt, nilagang pechay na pinatulo at walang asin]
+  totals: { total_calories: 12, total_protein: 1.56, total_carbs: 1.78, total_fat: 0.16 }
+
+# Yardlong bean, cooked, boiled, drained, without salt
+- source: USDA SR Legacy FDC 169223
+  names: [boiled yardlong beans drained without salt, boiled sitaw drained without salt, nilagang sitaw na pinatulo at walang asin]
+  totals: { total_calories: 47, total_protein: 2.53, total_carbs: 9.18, total_fat: 0.1 }
+
+# Chayote, fruit, cooked, boiled, drained, without salt
+- source: USDA SR Legacy FDC 170403
+  names: [boiled chayote drained without salt, boiled sayote drained without salt, nilagang sayote na pinatulo at walang asin]
+  totals: { total_calories: 24, total_protein: 0.62, total_carbs: 5.09, total_fat: 0.48 }
+
+# Balsam-pear (bitter gourd), pods, cooked, boiled, drained, without salt
+- source: USDA SR Legacy FDC 168394
+  names: [boiled bitter melon drained without salt, boiled ampalaya drained without salt, nilagang ampalaya na pinatulo at walang asin]
+  totals: { total_calories: 19, total_protein: 0.84, total_carbs: 4.32, total_fat: 0.18 }
+
+# Drumstick leaves, cooked, boiled, drained, without salt
+- source: USDA SR Legacy FDC 168417
+  names: [boiled moringa leaves drained without salt, boiled malunggay leaves drained without salt, nilagang dahon ng malunggay na pinatulo at walang asin]
+  totals: { total_calories: 60, total_protein: 5.27, total_carbs: 11.15, total_fat: 0.93 }
+
+# Drinking water, 1000 g per liter and 237 g per 8 fl oz
+- source: USDA SR Legacy FDC 173647
+  names: [water, drinking water, tap water, tubig]
+  portions: { ml: 1, liter: 1000, cup: 237 }
+  totals: { total_calories: 0, total_protein: 0, total_carbs: 0, total_fat: 0 }
+
+# Regular or quick oats, dry, unfortified
+- source: USDA SR Legacy FDC 173904
+  names: [dry rolled oats, rolled oats dry, dry regular rolled oats, dry quick oats]
+  portions: { cup: 81 }
+  totals: { total_calories: 379, total_protein: 13.15, total_carbs: 67.7, total_fat: 6.52 }
+
+# Cinnamon, ground
+- source: USDA SR Legacy FDC 171320
+  names: [ground cinnamon, cinnamon powder, giniling na kanela]
+  portions: { tsp: 2.6, tbsp: 7.8 }
+  totals: { total_calories: 247, total_protein: 3.99, total_carbs: 80.59, total_fat: 1.24 }
+
+# Fresh pork belly, raw
+- source: USDA SR Legacy FDC 167812
+  names: [raw pork belly, pork belly raw, hilaw na liempo]
+  totals: { total_calories: 518, total_protein: 9.34, total_carbs: 0, total_fat: 53.01 }
+
+# Oriental radishes, raw
+- source: USDA SR Legacy FDC 168451
+  names: [raw daikon, daikon, labanos, hilaw na labanos, peeled labanos, raw oriental radish]
+  totals: { total_calories: 18, total_protein: 0.6, total_carbs: 4.1, total_fat: 0.1 }
+
+# Raw tamarind, edible pulp
+- source: USDA SR Legacy FDC 167763
+  names: [raw tamarind pulp, fresh tamarind pulp, sariwang sampalok]
+  portions: { cup: 120 }
+  totals: { total_calories: 239, total_protein: 2.8, total_carbs: 62.5, total_fat: 0.6 }
+
+# Bay leaf by mass, no standard weight per leaf
+- source: USDA SR Legacy FDC 170917
+  names: [bay leaf, bay leaves, dahon ng laurel, laurel]
+  totals: { total_calories: 313, total_protein: 7.61, total_carbs: 74.97, total_fat: 8.36 }
+
+# Whole peppercorns have a different teaspoon weight from ground pepper
+- source: USDA SR Legacy FDC 170931
+  names: [whole black peppercorns, black peppercorns, whole black pepper, pamintang buo, buong pamintang itim]
+  portions: { tsp: 2.9 }
+  totals: { total_calories: 251, total_protein: 10.39, total_carbs: 63.95, total_fat: 3.26 }
+
+# Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw
+- source: USDA SR Legacy FDC 171077
+  names: [raw boneless skinless chicken breast]
+  totals: { total_calories: 120, total_protein: 22.5, total_carbs: 0, total_fat: 2.62 }
+
+# Chicken thigh, meat only, raw
+- source: USDA SR Legacy FDC 173627
+  names: [raw boneless skinless chicken thigh, raw skinless chicken thigh meat, raw chicken thigh meat only]
+  totals: { total_calories: 121, total_protein: 19.66, total_carbs: 0, total_fat: 4.12 }
+
+# Chicken thigh, meat and skin, raw
+- source: USDA SR Legacy FDC 172385
+  names: [raw boneless chicken thigh with skin, raw chicken thigh meat and skin]
+  totals: { total_calories: 221, total_protein: 16.52, total_carbs: 0.25, total_fat: 16.61 }
+
+# Low fat milk means 1% here. 244 g per 240 ml nutrition labeling cup
+- source: USDA FNDDS 2019-2020 FDC 2340764
+  names: [low fat milk, 1% milk, 1% low fat milk, low fat milk 1%]
+  portions: { cup: 244, ml: 1.0166666666666666 }
+  totals: { total_calories: 43, total_protein: 3.38, total_carbs: 5.18, total_fat: 0.95 }
+
+# Soy sauce, regular
+- source: USDA FNDDS 2019-2020 FDC 2342917
+  names: [soy sauce, toyo, regular soy sauce]
+  portions: { tbsp: 16 }
+  totals: { total_calories: 53, total_protein: 8.14, total_carbs: 4.93, total_fat: 0.57 }
+
+# Plain cooked white rice, no added fat. Use named grain varieties separately
+- source: USDA FNDDS 2019-2020 FDC 2343892
+  preparation: cooked_rice
+  names: [cooked white rice, plain cooked white rice, white rice cooked, steamed white rice, sinaing na puting bigas, puting kanin]
+  portions: { cup: 158 }
+  totals: { total_calories: 129, total_protein: 2.67, total_carbs: 27.99, total_fat: 0.28 }
+
+# Vinegar, plain
+- source: USDA FNDDS 2019-2020 FDC 2344845
+  names: [vinegar, suka, plain vinegar]
+  portions: { tbsp: 15 }
+  totals: { total_calories: 21, total_protein: 0, total_carbs: 0.93, total_fat: 0 }
+
+# Vegetable oil, type unspecified
+- source: USDA FNDDS 2019-2020 FDC 2345737
+  names: [vegetable oil, vegetable cooking oil, mantikang gulay]
+  portions: { tbsp: 14, cup: 224 }
+  totals: { total_calories: 900, total_protein: 0, total_carbs: 0, total_fat: 100 }
+
+- source: StarKist Chunk Light Tuna in Water 5 oz drained label
+  names: [starkist 5 oz chunk light tuna in water drained]
+  reference_grams: 113
+  portions: { can: 113 }
+  totals: { total_calories: 90, total_protein: 20, total_carbs: 0, total_fat: 0.5 }
