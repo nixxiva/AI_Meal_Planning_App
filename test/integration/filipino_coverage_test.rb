@@ -130,7 +130,7 @@ class FilipinoCoverageTest < ActionDispatch::IntegrationTest
   }.freeze
 
   setup do
-    @user = User.new(email: "filipino-coverage@example.test", password: "password123",
+    @user = User.new(allergy_status: "none", email: "filipino-coverage@example.test", password: "password123",
       first_name: "Verified", last_name: "Measurements", role: "member")
     @user.skip_confirmation!
     @user.save!

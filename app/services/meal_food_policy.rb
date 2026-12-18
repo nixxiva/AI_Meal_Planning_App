@@ -1,5 +1,7 @@
 class MealFoodPolicy
   class UnsupportedProfile < ArgumentError; end
+  ALLERGY_ERROR = "An allergy is not supported. Review Allergies in Settings. Keep all real allergies listed."
+  DIET_ERROR = "A dietary preference is not supported. Review Dietary preferences in Settings. Leave it blank if you have none."
 
   # A nutrition reference alone does not establish compatibility. New records,
   # blends and unreviewed foods stay unknown when a hard restriction is active.
@@ -40,11 +42,55 @@ class MealFoodPolicy
     "high protein" => [], "filipino cuisine" => []
   }.freeze
 
+  # Only alternate names for the same choice share a checkbox. For example,
+  # tofu and soy have the same conservative rule but are distinct declarations.
+  ALIASES = { "egg" => [ "eggs" ], "milk" => [ "dairy" ], "peanut" => [ "peanuts" ] }.freeze
+  LABELS = { "egg" => "Eggs", "milk" => "Milk / Dairy", "peanut" => "Peanuts",
+    "gluten free" => "Gluten-free", "dairy free" => "Dairy-free" }.freeze
+  DESCRIPTIONS = {
+    "seafood" => "Includes fish and shellfish.",
+    "tree nuts" => "This filter also excludes coconut.",
+    "nuts" => "Excludes peanuts, tree nuts and coconut.",
+    "gluten" => "This filter also excludes wheat and oats.",
+    "tofu" => "This filter excludes soy.",
+    "vegan" => "Includes vegetarian exclusions plus eggs, milk and honey.",
+    "high protein" => "A preference only. No protein target is guaranteed."
+  }.freeze
+
+  def self.options
+    restrictions, preferences = DIETS.keys.partition { |name| DIETS.fetch(name).any? }
+    {
+      dietary_restrictions: restrictions, preferences: preferences,
+      allergies: ALLERGIES.keys - ALIASES.values.flatten
+    }.transform_values do |names|
+      names.map do |name|
+        { value: name, label: LABELS.fetch(name, name.capitalize),
+          aliases: ALIASES.fetch(name, []), description: DESCRIPTIONS.fetch(name, "") }
+      end
+    end
+  end
+
+  def self.no_diet?(name)
+    name.to_s.strip.casecmp?("none")
+  end
+
+  def self.diet_rule(name)
+    return [] if no_diet?(name)
+
+    DIETS[RecipeIngredientMeasurement.lookup_key(name.to_s)]
+  end
+
+  def self.allergy_rule(name)
+    ALLERGIES[RecipeIngredientMeasurement.lookup_key(name.to_s)]
+  end
+
   def initialize(preferences)
-    rules = keys(preferences[:allergies]).map { |name| ALLERGIES[name] } +
-      keys(preferences[:dietary_preferences]).map { |name| DIETS[name] }
-    @unsupported = rules.include?(nil)
-    @groups = rules.compact.flatten.uniq
+    allergies = Array(preferences[:allergies]).map { |name| self.class.allergy_rule(name) }
+    diets = Array(preferences[:dietary_preferences]).map { |name| self.class.diet_rule(name) }
+    @errors = []
+    @errors << ALLERGY_ERROR if allergies.include?(nil)
+    @errors << DIET_ERROR if diets.include?(nil)
+    @groups = (allergies + diets).compact.flatten.uniq
     @forbidden = word_pattern(@groups.flat_map { |group| TERMS.fetch(group) })
     dislikes = keys(preferences[:disliked_ingredients]).flat_map do |key|
       food = RecipeIngredientMeasurement::REFERENCES[key]
@@ -54,11 +100,11 @@ class MealFoodPolicy
   end
 
   def supported?
-    !@unsupported
+    @errors.empty?
   end
 
   def check_profile!
-    raise UnsupportedProfile, "Unsupported allergy or dietary restriction." unless supported?
+    raise UnsupportedProfile, @errors.join(" ") unless supported?
   end
 
   def issue_for(name)

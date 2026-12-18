@@ -3,6 +3,7 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
+      get "food_preferences/options", to: "food_preferences#options"
       devise_for :users,
                  path: "",
                  path_names: {

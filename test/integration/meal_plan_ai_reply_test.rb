@@ -13,7 +13,7 @@ class MealPlanAiReplyTest < ActionDispatch::IntegrationTest
     ENV["CLOUDFLARE_ACCOUNT_ID"] = "0123456789abcdef0123456789abcdef"
     ENV["CLOUDFLARE_API_TOKEN"] = "workers-ai-test-token"
     ENV["MEAL_PHOTO_QUEUE_ENABLED"] = "0"
-    @user = User.new(email: "meal-plan-reply@example.test", password: "password123",
+    @user = User.new(allergy_status: "none", email: "meal-plan-reply@example.test", password: "password123",
       first_name: "Meal", last_name: "Planner", role: "member")
     @user.skip_confirmation!
     @user.save!
@@ -130,14 +130,30 @@ class MealPlanAiReplyTest < ActionDispatch::IntegrationTest
     assert_rejected(candidate, INVALID_PLAN, candidate)
   end
 
-  test "unsupported profiles stop before calling the provider" do
-    @user.allergies.create!(allergy_name: "private additive")
-    OpenAI::Client.stub(:new, ->(*) { flunk "Unsupported profile reached provider" }) do
-      post generation_path, headers: @headers, as: :json
+  test "legacy none diet alone permits generation" do
+    @user.dietary_preferences.insert_all!([ { pref_name: " NoNe " } ])
+    assert_difference("MealPlan.count", 1) { generate_with(reply) }
+    assert_response :success
+  end
+
+  test "unsupported legacy profiles stop before calling the provider and identify the field on recovery" do
+    @user.allergies.insert_all!([ { allergy_name: "private additive" } ])
+    @user.update_column(:allergy_status, "listed")
+    @user.dietary_preferences.insert_all!([ { pref_name: "none" } ])
+    headers = @headers.merge("Idempotency-Key" => SecureRandom.uuid)
+    assert_no_difference(PLAN_RECORD_COUNTS) do
+      OpenaiService.stub(:new, ->(*) { flunk "Unsupported profile reached provider" }) do
+        post generation_path, headers: headers, as: :json
+      end
     end
     assert_response :unprocessable_entity
     refute_includes response.body, "private additive"
-    assert_equal "generation_rejected", response.parsed_body.fetch("code")
+    assert_equal "unsupported_food_profile", response.parsed_body.fetch("code")
+    assert_match(/allerg/i, response.parsed_body.fetch("error"))
+    rejected = response.parsed_body
+    get generation_path.sub(/generate\z/, "generation_status"), headers: headers, as: :json
+    assert_response :unprocessable_entity
+    assert_equal rejected, response.parsed_body
   end
 
   test "an overflowing quantity and empty ingredients fail before any write" do

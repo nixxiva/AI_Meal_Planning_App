@@ -8,6 +8,13 @@ class ApplicationController < ActionController::API
 
   protected
 
+  def require_allergy_review
+    return if current_user.allergy_reviewed?
+
+    render json: { code: "allergy_review_required", error: "Review allergies in Settings before requesting recommendations." },
+      status: :unprocessable_entity
+  end
+
   def set_user
     unless params[:user_id] == current_user.id.to_s
       render json: { error: "Unauthorized access" }, status: :forbidden

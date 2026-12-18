@@ -3,6 +3,18 @@ require "test_helper"
 class MealFoodPolicyTest < ActiveSupport::TestCase
   self.fixture_table_names = []
 
+  test "none is a dietary placeholder only and cannot cancel restrictions" do
+    policy = MealFoodPolicy.new(dietary_preferences: [ " NONE ", "vegan" ], allergies: [ "peanut" ])
+    policy.check_profile!
+    assert_equal "restricted_food", policy.issue_for_text("chicken")
+    assert_equal "restricted_food", policy.issue_for_text("peanut")
+    [ "none", "---", "unknown allergy", nil ].each do |value|
+      refute MealFoodPolicy.new(allergies: [ value ]).supported?
+    end
+    refute MealFoodPolicy.new(dietary_preferences: [ nil ]).supported?
+    refute MealFoodPolicy.new(dietary_preferences: [ "none", "private diet" ]).supported?
+  end
+
   test "unsupported restrictions stop before a request and do not leak profile text" do
     [ { allergies: [ "private additive" ] }, { dietary_preferences: [ "private diet" ] } ].each do |profile|
       error = assert_raises(ArgumentError) { MealFoodPolicy.new(profile).check_profile! }

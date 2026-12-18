@@ -24,6 +24,40 @@ class User < ApplicationRecord
   accepts_nested_attributes_for :disliked_ingredients, allow_destroy: true
   accepts_nested_attributes_for :dietary_preferences, allow_destroy: true
 
+  def active_diet_names
+    dietary_preferences.pluck(:pref_name).reject { |name| MealFoodPolicy.no_diet?(name) }
+  end
+
+  def allergy_reviewed?
+    allergy_status == "none" || allergy_status == "listed"
+  end
+
+  # Serialize the declaration with its rows. An older form must not clear
+  # a newly reported unlisted allergy on another device.
+  def save_food_profile(attributes, submitted)
+    with_lock do
+      self.onboarding_finished_at ||= Time.current if submitted[:onboarding_finished] == true
+      assign_attributes(attributes)
+      if submitted.key?(:allergy_status)
+        choice = submitted[:allergy_status]
+        remaining = allergies.reject(&:marked_for_destruction?)
+        unless valid_allergy_choice?(choice, remaining, submitted[:resolve_allergy_review] == true)
+          errors.add(:base, :allergy_review_required, message: "Review and confirm your allergy choices in Settings.")
+          next false
+        end
+        self.allergy_status = choice
+      elsif attributes.key?(:allergies_attributes)
+        reconcile_allergies(allergies.any? { |row| !row.marked_for_destruction? })
+      end
+      save
+    end
+  end
+
+  def reconcile_allergies(has_entries)
+    self.allergy_status = "listed" if allergy_status == "none" && has_entries
+    self.allergy_status = "unanswered" if allergy_status == "listed" && !has_entries
+  end
+
   # one or more rule
 
   validates :email, presence: true, uniqueness: true
@@ -35,6 +69,14 @@ class User < ApplicationRecord
   before_create :set_jti
 
   private
+
+  def valid_allergy_choice?(choice, remaining, resolving)
+    return true if choice == "needs_review"
+    return false if allergy_status == "needs_review" && !resolving
+    return remaining.empty? if choice == "none"
+
+    choice == "listed" && remaining.any? && remaining.all? { |row| MealFoodPolicy.allergy_rule(row.allergy_name) }
+  end
 
   def send_on_create_confirmation_instructions
     super if !PilotMailAccess.enabled? || PilotMailAccess.reserve_delivery(email)

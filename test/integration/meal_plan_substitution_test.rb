@@ -5,7 +5,7 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
 
   setup do
-    @user = User.new(email: "substitutions@example.test", password: "password123",
+    @user = User.new(allergy_status: "none", email: "substitutions@example.test", password: "password123",
       first_name: "Meal", last_name: "Planner", role: "member")
     @user.skip_confirmation!
     @user.save!
@@ -28,6 +28,23 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
       assert_equal ingredient.dig("ingredient", "ingredient_name") == "cooked white rice", ingredient.fetch("from_pantry")
       assert_nil ingredient.fetch("substitute")
       assert_includes %w[covered short], ingredient.dig("pantry_preview", "status")
+    end
+  end
+
+  test "saved plans stay readable but no longer offer swaps during allergy review" do
+    generate_plan
+    assert_response :success
+    plan = @user.meal_plans.sole
+    [ true, false ].each do |reviewed|
+      @user.update!(allergy_status: "needs_review") unless reviewed
+      get "/api/v1/users/#{@user.id}/meal_plans/#{plan.id}", headers: auth_headers
+      assert_response :success
+      shortages = response_ingredients(response.parsed_body.fetch("data")).filter_map do |item|
+        preview = item.fetch("pantry_preview")
+        preview if preview["status"] == "short"
+      end
+      assert_not_empty shortages
+      shortages.each { |preview| assert_equal reviewed, preview.fetch("can_request_swap") }
     end
   end
 
@@ -221,8 +238,8 @@ class MealPlanSubstitutionTest < ActionDispatch::IntegrationTest
     end
   end
 
-  def response_ingredients
-    response.parsed_body.fetch("meal_plan_recipes").flat_map do |meal|
+  def response_ingredients(plan = response.parsed_body)
+    plan.fetch("meal_plan_recipes").flat_map do |meal|
       meal.fetch("recipe").fetch("recipe_ingredients")
     end
   end

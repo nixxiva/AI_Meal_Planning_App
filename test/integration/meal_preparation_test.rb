@@ -5,7 +5,7 @@ class MealPreparationTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
 
   setup do
-    @user = User.new(email: "preparation@example.test", password: "password123", first_name: "Meal", last_name: "Test", role: "member")
+    @user = User.new(allergy_status: "none", email: "preparation@example.test", password: "password123", first_name: "Meal", last_name: "Test", role: "member")
     @user.skip_confirmation!
     @user.save!
     @user.dietary_preferences.create!(pref_name: "Filipino cuisine")

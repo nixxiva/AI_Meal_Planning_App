@@ -139,6 +139,39 @@ class AccountEndpointsTest < ActionDispatch::IntegrationTest
     assert_nil @user.reload.onboarding_finished_at
   end
 
+  test "unsupported restrictions roll back all profile edits including deletes and onboarding" do
+    allergy = @user.allergies.create!(allergy_name: "Milk")
+    [ { allergies_attributes: [ { id: allergy.id, allergy_name: "private additive" } ] },
+      { dietary_preferences_attributes: [ { pref_name: "unknown diet" } ],
+        allergies_attributes: [ { id: allergy.id, _destroy: true } ] } ].each do |changes|
+      patch profile_path, params: { user: changes.merge(onboarding_finished: true) }, headers: auth_headers(@user), as: :json
+      assert_response :unprocessable_entity
+      assert_equal "unsupported_food_profile", response.parsed_body.fetch("code")
+      refute_includes response.body, "private additive"
+      assert_nil @user.reload.onboarding_finished_at
+      assert_equal "Milk", allergy.reload.allergy_name
+      assert_empty @user.dietary_preferences
+    end
+  end
+
+  test "dietary none is inert, with valid restrictions and free text dislikes preserved" do
+    patch_profile(dietary_preferences_attributes: [ { pref_name: " NONE " }, { pref_name: "Gluten-free" } ],
+      allergies_attributes: [ { allergy_name: "Peanuts" } ],
+      disliked_ingredients_attributes: [ { ingredient_name: "Bitter melon" } ])
+    assert_equal [ "Gluten-free" ], @user.reload.active_diet_names
+    assert_equal [ "Peanuts" ], @user.allergies.pluck(:allergy_name)
+    assert_equal [ "Bitter melon" ], @user.disliked_ingredients.pluck(:ingredient_name)
+  end
+
+  test "legacy unsupported entries allow unrelated edits and explicit correction" do
+    @user.allergies.insert_all!([ { allergy_name: "private additive" } ])
+    patch_profile(first_name: "Updated")
+    allergy = @user.reload.allergies.sole
+    assert_equal "private additive", allergy.allergy_name
+    patch_profile(allergies_attributes: [ { id: allergy.id, allergy_name: "Milk" } ])
+    assert_equal "Milk", allergy.reload.allergy_name
+  end
+
   private
 
   def create_user(name)
@@ -177,6 +210,7 @@ class AccountEndpointsTest < ActionDispatch::IntegrationTest
     expected["dietary_preferences"] = @user.dietary_preferences.order(:id).map { |record| record.attributes.slice("id", "pref_name") }
     expected["health_goal"] = @user.health_goal&.attributes&.slice("id", "goal_name")
     expected["onboarding_finished_at"] = @user.onboarding_finished_at&.as_json
+    expected["allergy_status"] = @user.allergy_status
     assert_equal expected, response.parsed_body
   end
 end

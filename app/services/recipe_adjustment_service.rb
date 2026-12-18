@@ -25,7 +25,7 @@ class RecipeAdjustmentService
 
   def gather_user_context
     {
-      dietary_preferences: @user.dietary_preferences.pluck(:pref_name),
+      dietary_preferences: @user.active_diet_names,
       allergies: @user.allergies.pluck(:allergy_name),
       disliked_ingredients: @user.disliked_ingredients.pluck(:ingredient_name),
       health_goal: @user.health_goal&.goal_name

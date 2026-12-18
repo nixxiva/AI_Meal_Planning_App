@@ -294,7 +294,7 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
   end
 
   def create_user(label)
-    User.new(email: "photo-#{label}@example.test", password: "password123",
+    User.new(allergy_status: "none", email: "photo-#{label}@example.test", password: "password123",
       first_name: "Meal", last_name: label, role: "member").tap do |user|
       user.skip_confirmation!
       user.save!
