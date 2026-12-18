@@ -12,48 +12,8 @@ class RecipePhoto < ApplicationRecord
   before_validation :capture_snapshot, on: :create
   after_create_commit :enqueue_processing
 
-  class PilotBudget < ApplicationRecord
-    self.table_name = "recipe_photo_pilot_budgets"
-
-    SINGLETON_ID = 1
-    MAX_ATTEMPTS = 3
-
-    def self.claim!(recipe_ids)
-      return false unless recipe_ids.size.between?(1, MAX_ATTEMPTS) && recipe_ids.uniq.size == recipe_ids.size
-
-      transaction do
-        insert_all([ { id: SINGLETON_ID } ])
-        budget = lock.find(SINGLETON_ID)
-        today = Time.current.utc.to_date
-
-        if budget.window_on.nil?
-          budget.update!(window_on: today)
-        elsif budget.window_on < today
-          budget.assign_attributes(window_on: today, recipe_ids: [], attempts: 0)
-        end
-
-        next false unless budget.window_on == today && budget.recipe_ids.empty? && budget.attempts.zero?
-
-        budget.update!(recipe_ids: recipe_ids)
-      end
-    end
-
-    def reserve_attempt!(recipe_id, on:, limit:)
-      return false unless window_on == on && recipe_ids.include?(recipe_id) && attempts < limit
-
-      update!(attempts: attempts + 1)
-    end
-  end
-
   def self.enabled?
-    dispatch_limit.positive?
-  end
-
-  def self.dispatch_limit
-    return 0 unless ENV["MEAL_PHOTO_QUEUE_ENABLED"] == "1"
-
-    configured_limit = Integer(ENV.fetch("MEAL_PHOTO_PILOT_MAX_ATTEMPTS", "0"), 10, exception: false)
-    configured_limit.to_i.clamp(0, PilotBudget::MAX_ATTEMPTS)
+    ENV["MEAL_PHOTO_QUEUE_ENABLED"] == "1"
   end
 
   def self.snapshot_for(recipe)
@@ -89,20 +49,12 @@ class RecipePhoto < ApplicationRecord
     with_lock do
       next false unless pending?
 
-      limit = self.class.dispatch_limit
-      unless limit.positive? && recipe_snapshot["version"] == SNAPSHOT_VERSION && current_for_recipe?(recipe.reload)
+      unless self.class.enabled? && recipe_snapshot["version"] == SNAPSHOT_VERSION && current_for_recipe?(recipe.reload)
         failed!
         next false
       end
 
-      budget = PilotBudget.lock.find_by(id: PilotBudget::SINGLETON_ID)
-      dispatched_at = Time.current
-      unless budget&.reserve_attempt!(recipe_id, on: dispatched_at.utc.to_date, limit: limit)
-        failed!
-        next false
-      end
-
-      update!(status: :dispatching, dispatched_at: dispatched_at)
+      update!(status: :dispatching, dispatched_at: Time.current)
     end
   end
 

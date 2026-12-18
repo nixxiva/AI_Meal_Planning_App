@@ -16,7 +16,6 @@ class RecipePhotoJobTest < ActiveJob::TestCase
     {
       "MEAL_PHOTO_QUEUE_ENABLED" => "1",
       "MEAL_PHOTO_PILOT_USER_IDS" => @user.id.to_s,
-      "MEAL_PHOTO_PILOT_MAX_ATTEMPTS" => "1",
       "MEAL_AI_PROVIDER" => "openai",
       "CLOUDFLARE_ACCOUNT_ID" => ACCOUNT_ID,
       "CLOUDFLARE_API_TOKEN" => "test-image-token"
@@ -31,7 +30,7 @@ class RecipePhotoJobTest < ActiveJob::TestCase
     @pilot_environment&.each { |key, value| ENV[key] = value }
   end
 
-  test "a duplicate job keeps the saved image and consumes the pilot budget once" do
+  test "a duplicate job keeps the saved image and calls the provider once" do
     photo = create_photo
     calls = 0
     bytes = @bytes
@@ -46,13 +45,11 @@ class RecipePhotoJobTest < ActiveJob::TestCase
     MealPhotoImageService.stub(:new, service) do
       GenerateRecipePhotoJob.perform_now(photo.id)
       GenerateRecipePhotoJob.perform_now(photo.id)
-      GenerateRecipePhotoJob.perform_now(create_photo.id)
     end
 
     assert_equal 1, calls
     assert_predicate photo.reload, :ready?
     assert_equal @bytes, photo.image.download
-    assert_equal 1, RecipePhoto::PilotBudget.find(1).attempts
   ensure
     photo&.image&.purge
   end
@@ -74,7 +71,6 @@ class RecipePhotoJobTest < ActiveJob::TestCase
     assert_equal 1, calls
     assert_predicate photo.reload, :failed?
     assert_not photo.image.attached?
-    assert_equal 1, RecipePhoto::PilotBudget.find(1).attempts
   end
 
   test "a member outside the old pilot can have a photo when photos are enabled" do
@@ -82,16 +78,14 @@ class RecipePhotoJobTest < ActiveJob::TestCase
     photo = create_photo
 
     assert photo.reserve_dispatch!
-    assert_equal 1, RecipePhoto::PilotBudget.find(1).attempts
   end
 
-  test "an absent attempt cap does not reserve a provider call" do
-    ENV.delete("MEAL_PHOTO_PILOT_MAX_ATTEMPTS")
+  test "a disabled queue cannot dispatch a previously queued photo" do
+    ENV["MEAL_PHOTO_QUEUE_ENABLED"] = "0"
     photo = create_photo
 
     assert_not photo.reserve_dispatch!
     assert_predicate photo.reload, :failed?
-    assert_nil RecipePhoto::PilotBudget.find_by(id: 1)
   end
 
   test "a pending legacy photo cannot reserve a provider call" do
@@ -99,7 +93,6 @@ class RecipePhotoJobTest < ActiveJob::TestCase
 
     assert_not photo.reserve_dispatch!
     assert_predicate photo.reload, :failed?
-    assert_nil RecipePhoto::PilotBudget.find_by(id: 1)
   end
 
   test "an expired dispatch with an uploaded image is published without a provider request" do
@@ -302,7 +295,6 @@ class RecipePhotoJobTest < ActiveJob::TestCase
 
   def create_photo(snapshot: nil)
     recipe = @user.recipes.create!(title: "Breakfast bowl", instructions: "Cook and serve.")
-    RecipePhoto::PilotBudget.claim!([ recipe.id ]) if snapshot.nil? && RecipePhoto.enabled?
     RecipePhoto.create!(recipe: recipe, recipe_snapshot: snapshot)
   end
 
