@@ -8,7 +8,8 @@ Set these values on the Rails service. Keep keys in the hosting secret store.
 - `DAYPLATE_FRONTEND_URL` is the public HTTPS frontend entry page. Rails uses its origin for CORS and redirects confirmation links back to the entry page with a status flag.
 - `BREVO_API_KEY` is the Brevo transactional API key.
 - `BREVO_SENDER_EMAIL` is the email address verified in Brevo. Emails display Mealiably as the sender name. Authenticate the sending domain before the pilot.
-- `DAYPLATE_PILOT_ALLOWED_EMAILS` is required. Set a private, comma-separated list of friends' signup addresses on the Rails service. Rails normalizes case and surrounding spaces and rejects missing or invalid configuration at boot.
+- `DAYPLATE_SIGNUP_MODE` defaults to `invite_only`. Set it to `public` to accept signups from any valid email address without an account cap.
+- `DAYPLATE_PILOT_ALLOWED_EMAILS` is required in invite-only mode. Keep a private, comma-separated list of approved signup addresses. Restore `invite_only` with a valid list to close public signup. Existing accounts can still sign in, resend confirmation, and reset their password.
 - `DAYPLATE_PILOT_MAIL_DAILY_LIMIT` is optional and defaults to 30 reserved sends in a 24-hour window.
 - `DATABASE_URL` is the direct, TLS-enabled connection string for a fresh Neon database dedicated to the pilot. Keep the TLS options from Neon.
 - `SECRET_KEY_BASE` is the production Rails signing secret. Generate a fresh value for the hosted pilot and keep it stable across releases.
@@ -61,6 +62,6 @@ Resend still returns HTTP 202 and `{"status":"accepted"}` for a valid address. T
 
 ## Before making the API public
 
-Signup, confirmation resend, and password recovery share a limit of 10 requests per IP in 15 minutes for allowlisted addresses. Mail across those actions shares a one-minute per-recipient cooldown and the project limit. Failed provider calls count toward both mail limits. PostgreSQL shares the counters across instances and restarts. Hosted profile email changes are disabled during the pilot because Devise would otherwise send a separate reconfirmation email. Other profile fields remain editable.
+Signup, confirmation resend, and password recovery share a limit of 10 requests per IP in 15 minutes in both signup modes. Mail across those actions shares a one-minute per-recipient cooldown and the project limit. Failed provider calls count toward both mail limits. PostgreSQL shares the counters across instances and restarts. Hosted profile email changes are disabled because Devise would otherwise send a separate reconfirmation email. Other profile fields remain editable.
 
-Verify the client IP Rails sees behind Render's proxy before opening the hosted pilot. Hosted responses suppress eligibility and account details. Because delivery runs during the request, response time can still vary. Delete expired hashed limit rows during routine database maintenance to keep the table small, using `./bin/rails runner 'PilotMailWindow.where("expires_at < ?", 1.day.ago).delete_all'` against the pilot database.
+Verify the client IP Rails sees behind Render's proxy before enabling public signup. Hosted responses suppress eligibility and account details. Because delivery runs during the request, response time can still vary. Delete expired hashed limit rows during routine database maintenance to keep the table small, using `./bin/rails runner 'PilotMailWindow.where("expires_at < ?", 1.day.ago).delete_all'` against the hosted database.

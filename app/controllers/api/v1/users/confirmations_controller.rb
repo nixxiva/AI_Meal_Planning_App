@@ -36,10 +36,6 @@ class Api::V1::Users::ConfirmationsController < Devise::ConfirmationsController
     user = params[:user]
     return unless user.is_a?(ActionController::Parameters)
 
-    email = user[:email]
-    return unless email.is_a?(String) && !email.match?(/[[:cntrl:]]/)
-
-    normalized = email.strip.downcase
-    normalized if Devise.email_regexp.match?(normalized)
+    PilotMailAccess.normalize_email(user[:email])
   end
 end

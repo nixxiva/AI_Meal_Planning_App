@@ -7,6 +7,7 @@ class PilotMailProtectionTest < ActionDispatch::IntegrationTest
   FRIEND = "pilot-friend@example.test"
   OTHER = "pilot-other@example.test"
   UNINVITED = "pilot-uninvited@example.test"
+  PUBLIC_ADDRESSES = Array.new(11) { |index| "public-signup-#{index}@example.test" }.freeze
   PASSWORD = "isolated-pilot-password"
 
   class LocalDelivery
@@ -25,8 +26,10 @@ class PilotMailProtectionTest < ActionDispatch::IntegrationTest
     @config = Rails.configuration.x
     @original_emails = @config.dayplate_pilot_emails
     @original_limit = @config.dayplate_pilot_mail_limit
+    @original_mode = @config.dayplate_signup_mode
     @config.dayplate_pilot_emails = Set[FRIEND, OTHER]
     @config.dayplate_pilot_mail_limit = 30
+    @config.dayplate_signup_mode = "invite_only"
     @original_delivery = Devise::Mailer.delivery_method
     @original_methods = Devise::Mailer.delivery_methods
     @messages = Queue.new
@@ -39,8 +42,84 @@ class PilotMailProtectionTest < ActionDispatch::IntegrationTest
     Devise::Mailer.delivery_methods = @original_methods
     @config.dayplate_pilot_emails = @original_emails
     @config.dayplate_pilot_mail_limit = @original_limit
-    User.where(email: [ FRIEND, OTHER, UNINVITED ]).delete_all
+    @config.dayplate_signup_mode = @original_mode
+    User.where(email: [ FRIEND, OTHER, UNINVITED, *PUBLIC_ADDRESSES ]).delete_all
     PilotMailWindow.delete_all
+  end
+
+  test "public signup without a roster has no account cap and requires email confirmation" do
+    @config.dayplate_signup_mode = "public"
+    @config.dayplate_pilot_emails = Set.new
+    PUBLIC_ADDRESSES.each_with_index do |email, index|
+      client = ActionDispatch::Integration::Session.new(Rails.application)
+      client.remote_addr = "192.0.2.#{index + 100}"
+      assert_equal "check_inbox", signup(email, client: client).parsed_body.dig("status", "confirmation_delivery")
+    end
+
+    assert_equal 11, User.where(email: PUBLIC_ADDRESSES, confirmed_at: nil, role: "member").count
+    email = PUBLIC_ADDRESSES.first
+    post "/api/v1/login", params: { user: { email: email, password: PASSWORD } }, as: :json
+    assert_response :unauthorized
+
+    confirmation_token = token_from(@messages.pop(true), "confirmation_token")
+    get "/api/v1/confirmation", params: { confirmation_token: confirmation_token }
+    assert_response :redirect
+    assert_equal "confirmed", Rack::Utils.parse_query(URI.parse(response.location).query)["confirmation"]
+    post "/api/v1/login", params: { user: { email: email, password: PASSWORD } }, as: :json
+    assert_response :success
+    assert_match(/\ABearer \S+\z/, response.headers.fetch("Authorization"))
+  end
+
+  test "new public accounts can confirm and recover after signup returns to invite only" do
+    @config.dayplate_signup_mode = "public"
+    @provider_failed = true
+    assert_equal "check_inbox", signup(UNINVITED).parsed_body.dig("status", "confirmation_delivery")
+    assert_equal [ UNINVITED ], @messages.pop(true).to
+
+    @config.dayplate_signup_mode = "invite_only"
+    @provider_failed = false
+    assert_equal 200, signup(PUBLIC_ADDRESSES.first).status
+    assert_not User.exists?(email: PUBLIC_ADDRESSES.first)
+    assert_generic_acceptance(resend(UNINVITED))
+    assert_empty @messages
+
+    travel 61.seconds
+    assert_generic_acceptance(resend(UNINVITED))
+    confirmation_token = token_from(@messages.pop(true), "confirmation_token")
+    assert User.confirm_by_token(confirmation_token).confirmed?
+    travel 61.seconds
+    assert_generic_acceptance(reset_email(UNINVITED))
+    assert_equal [ UNINVITED ], @messages.pop(true).to
+    assert_empty @messages
+  end
+
+  test "public signup shares the existing request budget with confirmation and reset" do
+    @config.dayplate_signup_mode = "public"
+    @config.dayplate_pilot_emails = Set.new
+    5.times do
+      assert_generic_acceptance(resend(OTHER))
+      assert_generic_acceptance(reset_email(OTHER))
+    end
+    assert_equal "check_inbox", signup(UNINVITED).parsed_body.dig("status", "confirmation_delivery")
+    assert_not User.exists?(email: UNINVITED)
+    assert_empty @messages
+
+    travel 15.minutes + 1.second
+    assert_equal "check_inbox", signup(UNINVITED).parsed_body.dig("status", "confirmation_delivery")
+    assert User.exists?(email: UNINVITED)
+    assert_equal [ UNINVITED ], @messages.pop(true).to
+  end
+
+  test "public signup reserves only one project delivery across concurrent requests" do
+    @config.dayplate_signup_mode = "public"
+    @config.dayplate_pilot_emails = Set.new
+    @config.dayplate_pilot_mail_limit = 1
+    addresses = [ UNINVITED, PUBLIC_ADDRESSES.first ]
+    replies = simultaneous { |client, index| signup(addresses.fetch(index), client: client) }
+    assert replies.all? { |reply| reply.status == 200 && reply.parsed_body.dig("status", "confirmation_delivery") == "check_inbox" }
+    assert_equal 2, User.where(email: addresses, confirmed_at: nil).count
+    assert_includes addresses, @messages.pop(true).to.sole
+    assert_empty @messages
   end
 
   test "production signup is neutral and does not create an uninvited account" do
@@ -80,7 +159,6 @@ class PilotMailProtectionTest < ActionDispatch::IntegrationTest
 
   test "simultaneous resets share one slot and cannot replace the delivered token" do
     create_confirmed(FRIEND)
-    create_confirmed(UNINVITED)
     replies = simultaneous { |client| reset_email(FRIEND, client: client) }
     replies.each { |reply| assert_generic_acceptance(reply) }
     assert_generic_acceptance(reset_email(OTHER))

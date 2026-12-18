@@ -8,6 +8,7 @@ module Api
       def create
         if PilotMailAccess.enabled?
           email = PilotMailAccess.normalize_email(sign_up_params[:email])
+          return acknowledge_pilot_signup unless PilotMailAccess.signup_allowed?(email)
           return acknowledge_pilot_signup unless PilotMailAccess.permit_request?(email, request.remote_ip)
           return acknowledge_pilot_signup if resource_class.exists?(email: email)
         end
