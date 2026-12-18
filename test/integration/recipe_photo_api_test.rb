@@ -146,35 +146,22 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
     assert_equal({ "breakfast" => "unavailable", "lunch" => "unavailable", "dinner" => "unavailable" }, photo_statuses(generated))
   end
 
-  test "only one plan gets photos each UTC day across accounts and old pending jobs cannot spend the new budget" do
+  test "two accounts get photo jobs for all their meals on the same day" do
     with_photo_settings(roster: @other_user.id) do
-      Time.use_zone("Asia/Manila") do
-        travel_to Time.utc(2026, 12, 12, 23, 58)
-        generate_plan
-        assert_response :ok
-        first = @owner.meal_plans.find(response.parsed_body.fetch("id"))
-        old_photos = RecipePhoto.where(recipe: first.recipes).order(:id).to_a
-        assert_equal 3, old_photos.size
-        assert old_photos.first.reserve_dispatch!
+      travel_to Time.utc(2026, 12, 12, 12) do
+        [ @owner, @other_user ].each do |user|
+          assert_difference "RecipePhoto.count", 3 do
+            generate_plan(user: user)
+          end
+          assert_response :ok
+          generated = response.parsed_body
+          plan = user.meal_plans.find(generated.fetch("id"))
+          assert_equal %w[pending pending pending], photo_statuses(generated).values
 
-        assert_no_difference "RecipePhoto.count" do
-          generate_plan(user: @other_user)
+          photos = RecipePhoto.where(recipe: plan.recipes).order(:id).to_a
+          assert_equal [ true, true, true ], photos.map(&:reserve_dispatch!)
+          assert_not photos.first.reserve_dispatch!
         end
-        assert_response :ok
-        second = @other_user.meal_plans.find(response.parsed_body.fetch("id"))
-        assert_equal 3, second.recipes.count
-        assert_equal %w[unavailable unavailable unavailable], photo_statuses(response.parsed_body).values
-
-        travel_to Time.utc(2026, 12, 13, 0, 0)
-        generate_plan(user: @other_user)
-        assert_response :ok
-        tomorrow = @other_user.meal_plans.find(response.parsed_body.fetch("id"))
-        next_photos = RecipePhoto.where(recipe: tomorrow.recipes).order(:id).to_a
-        assert_equal 3, next_photos.size
-        assert_not old_photos.second.reserve_dispatch!
-        assert_equal [ true, true, true ], next_photos.map(&:reserve_dispatch!)
-        assert_not next_photos.first.reserve_dispatch!
-        assert_equal 3, RecipePhoto::PilotBudget.find(1).attempts
       end
     end
   end
@@ -267,8 +254,7 @@ class RecipePhotoApiTest < ActionDispatch::IntegrationTest
   end
 
   def with_photo_settings(roster:, queue_enabled: "1")
-    settings = { "MEAL_PHOTO_QUEUE_ENABLED" => queue_enabled, "MEAL_PHOTO_PILOT_MAX_ATTEMPTS" => "3",
-      "MEAL_PHOTO_PILOT_USER_IDS" => roster.to_s }
+    settings = { "MEAL_PHOTO_QUEUE_ENABLED" => queue_enabled, "MEAL_PHOTO_PILOT_USER_IDS" => roster.to_s }
     previous = ENV.to_hash.slice(*settings.keys)
     ENV.update(settings)
     yield

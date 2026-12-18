@@ -190,15 +190,11 @@ class MealPlanGeneratorService
 
   def schedule_photos_after_commit(recipes)
     ActiveRecord.after_all_transactions_commit do
-      next unless RecipePhoto::PilotBudget.claim!(recipes.map(&:id))
-
       recipes.each do |recipe|
         RecipePhoto.create_or_find_by!(recipe: recipe)
       rescue StandardError => error
         Rails.logger.warn("Could not schedule photo for recipe #{recipe.id} (#{error.class})")
       end
-    rescue StandardError => error
-      Rails.logger.warn("Could not claim recipe photo budget (#{error.class})")
     end
   end
 end
