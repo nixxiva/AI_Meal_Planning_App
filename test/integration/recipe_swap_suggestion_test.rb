@@ -143,7 +143,7 @@ class RecipeSwapSuggestionTest < ActionDispatch::IntegrationTest
   end
 
   def create_member(label)
-    User.new(email: "swap-#{label}@example.test", password: "password123",
+    User.new(allergy_status: "none", email: "swap-#{label}@example.test", password: "password123",
       first_name: "Meal", last_name: label, role: "member").tap do |user|
       user.skip_confirmation!
       user.save!

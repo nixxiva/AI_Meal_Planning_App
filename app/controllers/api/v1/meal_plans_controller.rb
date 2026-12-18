@@ -73,6 +73,10 @@ class Api::V1::MealPlansController < ApplicationController
       return recover_generation(generation, consent) unless generation.previously_new_record?
     end
 
+    unless @user.allergy_reviewed?
+      return reject_generation(generation, "allergy_review_required", "Review allergies in Settings before requesting recommendations.")
+    end
+
     target = current_maintenance_estimate if consent
     if consent && !target
       return reject_generation(generation, "maintenance_unavailable", "Review your measurements in Settings before generating a full day.")
@@ -84,7 +88,9 @@ class Api::V1::MealPlansController < ApplicationController
     render_generated_plan(meal_plan)
   rescue MealPlanGeneratorService::MaintenanceNotMet => e
     reject_generation(generation, "maintenance_not_met", e.message)
-  rescue MealPlanGeneratorService::InvalidPlan, MealFoodPolicy::UnsupportedProfile => e
+  rescue MealFoodPolicy::UnsupportedProfile => e
+    reject_generation(generation, "unsupported_food_profile", e.message)
+  rescue MealPlanGeneratorService::InvalidPlan => e
     reject_generation(generation, "generation_rejected", e.message)
   rescue OpenaiService::ProviderTimeout => e
     generation&.record_failure!(MealPlanGeneration::UNCERTAIN)
@@ -181,7 +187,7 @@ class Api::V1::MealPlansController < ApplicationController
       recipe.fetch("recipe_ingredients").each do |row|
         preview = row["pantry_preview"]
         if preview&.fetch("status") == "short"
-          preview["can_request_swap"] = true
+          preview["can_request_swap"] = @user.allergy_reviewed?
         end
         next unless generated
 

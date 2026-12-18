@@ -6,7 +6,7 @@ class MaintenanceGenerationTest < ActionDispatch::IntegrationTest
   PLAN_COUNTS = %w[MealPlan.count Recipe.count MealPlanRecipe.count Ingredient.count RecipeIngredient.count RecipePhoto.count].freeze
 
   setup do
-    @user = User.new(email: "maintenance@example.test", password: "password123", first_name: "Meal", last_name: "Test", role: "member",
+    @user = User.new(allergy_status: "none", email: "maintenance@example.test", password: "password123", first_name: "Meal", last_name: "Test", role: "member",
       health_goal: HealthGoal.create!(goal_name: "Weight Loss"))
     @user.skip_confirmation!
     @user.save!

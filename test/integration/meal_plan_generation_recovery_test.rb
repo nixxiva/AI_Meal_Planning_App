@@ -208,7 +208,7 @@ class MealPlanGenerationRecoveryTest < ActionDispatch::IntegrationTest
   private
 
   def confirmed_member(email)
-    user = User.new(email: email, password: "password123",
+    user = User.new(allergy_status: "none", email: email, password: "password123",
       first_name: "Meal", last_name: "Planner", role: "member")
     user.skip_confirmation!
     user.save!

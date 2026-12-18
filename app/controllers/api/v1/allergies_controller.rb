@@ -9,8 +9,12 @@ class Api::V1::AllergiesController < ApplicationController
   end
 
   def create
-    item = @user.allergies.new(allergy_params)
-    if item.save
+    item = @user.with_lock do
+      record = @user.allergies.create(allergy_params)
+      sync_status if record.persisted?
+      record
+    end
+    if item.persisted?
       render json: item.attributes.slice("id", "allergy_name"), status: :created
     else
       render json: { errors: item.errors.full_messages }, status: :unprocessable_entity
@@ -18,11 +22,19 @@ class Api::V1::AllergiesController < ApplicationController
   end
 
   def destroy
-    @allergy.destroy!
+    @user.with_lock do
+      @allergy.destroy!
+      sync_status
+    end
     head :no_content
   end
 
   private
+
+  def sync_status
+    @user.reconcile_allergies(@user.allergies.exists?)
+    @user.save! if @user.will_save_change_to_allergy_status?
+  end
 
   def set_user
     unless params[:user_id] == current_user.id.to_s

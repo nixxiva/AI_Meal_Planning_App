@@ -8,7 +8,7 @@ class VerifiedRecipeMeasurementsTest < ActionDispatch::IntegrationTest
   TUNA = "starkist 5 oz chunk light tuna in water drained"
 
   setup do
-    @user = User.new(email: "verified-measurements@example.test", password: "password123",
+    @user = User.new(allergy_status: "none", email: "verified-measurements@example.test", password: "password123",
       first_name: "Verified", last_name: "Measurements", role: "member")
     @user.skip_confirmation!
     @user.save!

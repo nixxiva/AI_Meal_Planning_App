@@ -5,7 +5,7 @@ class RecipePersistenceTest < ActionDispatch::IntegrationTest
   self.fixture_table_names = []
 
   setup do
-    @user = User.new(email: "persistence@example.test", password: "password123", first_name: "Recipe", last_name: "Test", role: "member")
+    @user = User.new(allergy_status: "none", email: "persistence@example.test", password: "password123", first_name: "Recipe", last_name: "Test", role: "member")
     @user.skip_confirmation!
     @user.save!
     @ingredient = Ingredient.create!(ingredient_name: "rice", calories_per_gram: 1, protein_per_gram: 0, carbs_per_gram: 0, fat_per_gram: 0, serving_weight_grams: 1)

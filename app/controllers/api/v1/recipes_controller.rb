@@ -12,6 +12,7 @@ class Api::V1::RecipesController < ApplicationController
   before_action :authenticate_user!
   before_action :set_recipe, only: [ :show, :rate, :adjust, :update, :destroy ]
   before_action :check_recipe_ownership, only: [ :update, :destroy, :adjust ]
+  before_action :require_allergy_review, only: :adjust
 
   # GET /api/v1/recipes
   def index
@@ -44,11 +45,13 @@ class Api::V1::RecipesController < ApplicationController
     response.headers["Cache-Control"] = "private, no-store"
     recipe = @current_user.recipes.find(params[:recipe_id])
     ingredient = recipe.recipe_ingredients.includes(:ingredient).find(params[:recipe_ingredient_id])
+    return if require_allergy_review
+
     suggestion = RecipeSuggestionService.new.suggest_substitute(
       ingredient.ingredient.ingredient_name,
       allergies: @current_user.allergies.pluck(:allergy_name),
       disliked_ingredients: @current_user.disliked_ingredients.pluck(:ingredient_name),
-      dietary_preferences: @current_user.dietary_preferences.pluck(:pref_name)
+      dietary_preferences: @current_user.active_diet_names
     )
 
     if suggestion

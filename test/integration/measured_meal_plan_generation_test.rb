@@ -28,6 +28,7 @@ class MeasuredMealPlanGenerationTest < ActionDispatch::IntegrationTest
   test "Rails selects and saves measured portions for all three Filipino scenarios" do
     CASES.each_with_index do |(profile, target, allergy, dislike, pantry), index|
       user = member(index, profile)
+      user.dietary_preferences.create!(pref_name: "none") if index == 1
       user.allergies.create!(allergy_name: allergy) if allergy
       user.disliked_ingredients.create!(ingredient_name: dislike) if dislike
       pantry.each do |name, amount, unit|
@@ -208,7 +209,7 @@ class MeasuredMealPlanGenerationTest < ActionDispatch::IntegrationTest
 
   def member(index, profile)
     age, sex, height, weight, activity = profile
-    user = User.new(email: "p60-#{index}@example.test", password: "password123", first_name: "Meal", last_name: "Test", role: "member")
+    user = User.new(allergy_status: "none", email: "p60-#{index}@example.test", password: "password123", first_name: "Meal", last_name: "Test", role: "member")
     user.skip_confirmation!
     user.save!
     user.dietary_preferences.create!(pref_name: "Filipino cuisine")

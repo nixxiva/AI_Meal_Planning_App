@@ -12,20 +12,16 @@ module Api
 
         def update
           submitted = params.require(:user)
-          attributes = user_profile_params(submitted.except(:onboarding_finished))
-          updated = if submitted[:onboarding_finished] == true
-            @user.with_lock do
-              attributes[:onboarding_finished_at] = @user.onboarding_finished_at || Time.current
-              @user.update(attributes)
-            end
-          else
-            @user.update(attributes)
-          end
-
-          if updated
+          attributes = user_profile_params(submitted.except(:onboarding_finished, :allergy_status, :resolve_allergy_review))
+          if @user.save_food_profile(attributes, submitted)
             render json: profile_json
           else
-            render json: { errors: @user.errors.full_messages }, status: :unprocessable_entity
+            details = { errors: @user.errors.full_messages }
+            issues = @user.errors.select { |error| %i[unsupported_food_profile allergy_review_required].include?(error.type) }
+            if issues.any?
+              details.merge!(code: issues.first.type, error: issues.map(&:message).uniq.join(" "))
+            end
+            render json: details, status: :unprocessable_entity
           end
         end
 
@@ -54,6 +50,7 @@ module Api
           @user.attributes.slice("id", "first_name", "last_name", "email", "role", "health_goal_id").merge(
             "health_goal" => @user.health_goal&.attributes&.slice("id", "goal_name"),
             "onboarding_finished_at" => @user.onboarding_finished_at,
+            "allergy_status" => @user.allergy_status,
             "allergies" => @user.allergies.order(:id).map { |record| record.attributes.slice("id", "allergy_name") },
             "disliked_ingredients" => @user.disliked_ingredients.order(:id).map { |record| record.attributes.slice("id", "ingredient_name") },
             "dietary_preferences" => @user.dietary_preferences.order(:id).map { |record| record.attributes.slice("id", "pref_name") }

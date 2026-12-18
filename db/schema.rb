@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -377,11 +377,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000000) do
     t.string "unconfirmed_email"
     t.bigint "health_goal_id"
     t.datetime "onboarding_finished_at"
+    t.string "allergy_status", default: "unanswered", null: false
     t.index [ "confirmation_token" ], name: "index_users_on_confirmation_token", unique: true
     t.index [ "email" ], name: "index_users_on_email", unique: true
     t.index [ "health_goal_id" ], name: "index_users_on_health_goal_id"
     t.index [ "jti" ], name: "index_users_on_jti", unique: true
     t.index [ "reset_password_token" ], name: "index_users_on_reset_password_token", unique: true
+    t.check_constraint "allergy_status::text = ANY (ARRAY['unanswered'::character varying, 'none'::character varying, 'listed'::character varying, 'needs_review'::character varying]::text[])", name: "users_allergy_status"
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
