@@ -1,6 +1,11 @@
 class PilotMailAccess
   def self.enabled?
-    Rails.configuration.x.dayplate_pilot_emails.present?
+    Rails.configuration.x.dayplate_pilot_mail_limit.present?
+  end
+
+  def self.signup_allowed?(email)
+    email.present? && (Rails.configuration.x.dayplate_signup_mode == "public" ||
+      Rails.configuration.x.dayplate_pilot_emails.include?(email))
   end
 
   def self.normalize_email(value)
@@ -11,13 +16,10 @@ class PilotMailAccess
   end
 
   def self.permit_request?(email, ip)
-    Rails.configuration.x.dayplate_pilot_emails.include?(email) &&
-      PilotMailWindow.take(key("ip", ip), limit: 10, period: 15.minutes)
+    email.present? && PilotMailWindow.take(key("ip", ip), limit: 10, period: 15.minutes)
   end
 
   def self.reserve_delivery(email)
-    return false unless Rails.configuration.x.dayplate_pilot_emails.include?(email)
-
     now = Time.current
     PilotMailWindow.transaction(requires_new: true) do
       raise ActiveRecord::Rollback unless PilotMailWindow.take(key("email", email), limit: 1, period: 1.minute, now: now)

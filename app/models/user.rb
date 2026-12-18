@@ -63,7 +63,7 @@ class User < ApplicationRecord
   validates :email, presence: true, uniqueness: true
   validates :first_name, :last_name, :role, presence: true
   validates :role, inclusion: { in: [ MEMBER_ROLE, "admin" ] }, if: :will_save_change_to_role?
-  validate :keep_pilot_email, on: :update, if: -> { PilotMailAccess.enabled? && will_save_change_to_email? }
+  validate :keep_hosted_email, on: :update, if: -> { PilotMailAccess.enabled? && will_save_change_to_email? }
 
   # jti
   before_create :set_jti
@@ -79,11 +79,15 @@ class User < ApplicationRecord
   end
 
   def send_on_create_confirmation_instructions
-    super if !PilotMailAccess.enabled? || PilotMailAccess.reserve_delivery(email)
+    if PilotMailAccess.enabled?
+      return unless PilotMailAccess.signup_allowed?(email) && PilotMailAccess.reserve_delivery(email)
+    end
+
+    super
   end
 
-  def keep_pilot_email
-    errors.add(:email, "cannot be changed during the Mealiably pilot")
+  def keep_hosted_email
+    errors.add(:email, "cannot be changed on hosted Mealiably accounts")
   end
 
   # jti
