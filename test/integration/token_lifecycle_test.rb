@@ -52,6 +52,22 @@ class TokenLifecycleTest < ActionDispatch::IntegrationTest
     assert_nil response.headers["Authorization"]
   end
 
+  test "successful login checks the password once and issues a working token" do
+    checks = 0
+    verify_password = @user.method(:valid_password?)
+    count_check = ->(password) do
+      checks += 1
+      verify_password.call(password)
+    end
+    token = User.stub(:find_by, @user) do
+      @user.stub(:valid_password?, count_check) { login_token }
+    end
+
+    assert_equal 1, checks
+    request_plans(token)
+    assert_response :success
+  end
+
   test "authenticated requests do not write the bearer token to debug logs" do
     token = login_token
     output = StringIO.new
