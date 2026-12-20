@@ -23,24 +23,20 @@ module Api
           return
         end
 
-        if user.valid_password?(user_params[:password])
-          sign_in(user)
-          token = request.env["warden-jwt_auth.token"]
-          headers["Authorization"] = token
+        sign_in(user)
+        token = request.env["warden-jwt_auth.token"]
+        headers["Authorization"] = token
 
-          render json: {
-            status: {
-              code: 200,
-              message: "Logged in successfully.",
-              token: token,
-              data: {
-                user: UserSerializer.new(user).serializable_hash[:data][:attributes]
-              }
+        render json: {
+          status: {
+            code: 200,
+            message: "Logged in successfully.",
+            token: token,
+            data: {
+              user: UserSerializer.new(user).serializable_hash[:data][:attributes]
             }
-          }, status: :ok
-        else
-          render json: { message: "Invalid email or password" }, status: :unauthorized
-        end
+          }
+        }, status: :ok
       end
 
       private
